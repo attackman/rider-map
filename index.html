@@ -691,9 +691,54 @@
     .modes button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     @media (max-width: 380px) { .modes button { font-size: 11px; } }
     .ride-pick button { letter-spacing: -0.02em; }
+    /* ---------- opening animation ---------- */
+    .splash { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 18px; background: #ffffff; pointer-events: none; transition: opacity .5s ease, transform .5s ease; }
+    @media (prefers-color-scheme: dark) { .splash { background: #000000; } .splash-name { color: #ffffff; } }
+    .splash.hide { opacity: 0; transform: scale(1.04); }
+    .splash-logo { width: 132px; height: 132px; filter: drop-shadow(0 10px 24px rgba(17, 120, 200, 0.28));
+      animation: sp-in .55s cubic-bezier(.2, .9, .3, 1.25) both; }
+    .splash-logo .sp-r { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sp-draw .55s .2s ease-in-out forwards; }
+    .splash-logo .sp-road { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sp-draw .5s .7s ease-in-out forwards; }
+    .splash-logo .sp-line { opacity: 0; animation: sp-fade .3s 1.1s ease forwards; }
+    .splash-logo .sp-dot { transform-box: fill-box; transform-origin: center; transform: scale(0);
+      animation: sp-pop .45s 1.15s cubic-bezier(.3, 1.6, .5, 1) forwards; }
+    .splash-name { font: 700 28px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+      letter-spacing: -0.03em; color: #1c1c1e; opacity: 0; transform: translateY(8px); animation: sp-up .5s .75s ease forwards; }
+    .splash-name b { color: #1a8fd8; font-weight: 700; }
+    @keyframes sp-in { from { opacity: 0; transform: scale(.82); } to { opacity: 1; transform: scale(1); } }
+    @keyframes sp-draw { to { stroke-dashoffset: 0; } }
+    @keyframes sp-fade { to { opacity: 1; } }
+    @keyframes sp-pop { to { transform: scale(1); } }
+    @keyframes sp-up { to { opacity: 1; transform: translateY(0); } }
+    .splash.calm *, .splash.calm { animation: none !important; transition-duration: .2s; }
+    .splash.calm .sp-r, .splash.calm .sp-road { stroke-dashoffset: 0; }
+    .splash.calm .sp-line, .splash.calm .splash-name { opacity: 1; transform: none; }
+    .splash.calm .sp-dot { transform: none; }
   </style>
 </head>
 <body>
+  <!-- Opening animation: the RiderKaki logo draws itself (the R, then its road to the drop-off),
+       then fades into the map. It never blocks taps and is skipped for "reduce motion". -->
+  <div id="splash" class="splash" aria-hidden="true">
+    <svg class="splash-logo" viewBox="0 0 1024 1024">
+      <defs><linearGradient id="splashG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a7cf0"/><stop offset="1" stop-color="#11b3a3"/></linearGradient></defs>
+      <rect width="1024" height="1024" rx="232" fill="url(#splashG)"/>
+      <path class="sp-r" pathLength="1" d="M330 790V250h200a150 150 0 0 1 0 300H330" fill="none" stroke="#fff" stroke-width="104" stroke-linejoin="round" stroke-linecap="round"/>
+      <path class="sp-road" pathLength="1" d="M500 550c90 0 120 60 160 130s70 110 150 110" fill="none" stroke="#fff" stroke-width="104" stroke-linecap="round"/>
+      <path class="sp-line" d="M520 550c70 4 98 56 136 122s70 112 150 114" fill="none" stroke="#1b8fd6" stroke-width="14" stroke-dasharray="34 30" stroke-linecap="round"/>
+      <circle class="sp-dot" cx="812" cy="790" r="46" fill="#ffb020" stroke="#fff" stroke-width="18"/>
+    </svg>
+    <div class="splash-name">Rider<b>Kaki</b></div>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById('splash');
+      var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (calm) el.classList.add('calm');
+      setTimeout(function () { el.classList.add('hide'); setTimeout(function () { el.remove(); }, 600); }, calm ? 500 : 1900);
+    })();
+  </script>
   <div id="map"></div>
 
   <div class="search">
@@ -4649,7 +4694,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.11.29g';
+    const APP_VERSION = '2026.11.29h';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;
