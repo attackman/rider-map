@@ -683,6 +683,14 @@
     /* Map controls (compass, credits) as round white buttons */
     .maplibregl-ctrl-group { border-radius: 50% !important; box-shadow: var(--lift) !important; }
     .maplibregl-ctrl-group button { width: 48px !important; height: 48px !important; }
+    /* Travel modes with icons: Walk, Bicycle, E-bike, Motorcycle, Car */
+    .modes { border-radius: 18px; }
+    .modes button { border-radius: 15px; min-height: 56px; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 2px; padding: 4px 1px; font-size: 12px; letter-spacing: -0.02em; }
+    .modes button svg { width: 22px; height: 22px; flex: none; }
+    .modes button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    @media (max-width: 380px) { .modes button { font-size: 11px; } }
+    .ride-pick button { letter-spacing: -0.02em; }
   </style>
 </head>
 <body>
@@ -799,12 +807,21 @@
     }
 
     // Route colours, brighter versions for the dark map
+    // In the order riders see them: lightest to heaviest
     const MODES = {
-      moto:  { label: 'Motorbike', words: 'by motorbike', light: '#ff9500', dark: '#ffb340' },
-      cycle: { label: 'Bicycle',   words: 'by bicycle',  light: '#007aff', dark: '#3d9bff' },
-      ebike: { label: 'E-bike',    words: 'by e-bike',   light: '#af52de', dark: '#c77dff' },
-      drive: { label: 'Car',       words: 'by car',      light: '#5856d6', dark: '#8f8cff' },
-      walk:  { label: 'Walk',  words: 'on foot',    light: '#30b0c7', dark: '#40c8e0' }
+      walk:  { label: 'Walk',       words: 'on foot',       light: '#30b0c7', dark: '#40c8e0' },
+      cycle: { label: 'Bicycle',    words: 'by bicycle',    light: '#007aff', dark: '#3d9bff' },
+      ebike: { label: 'E-bike',     words: 'by e-bike',     light: '#af52de', dark: '#c77dff' },
+      moto:  { label: 'Motorcycle', words: 'by motorcycle', light: '#ff9500', dark: '#ffb340' },
+      drive: { label: 'Car',        words: 'by car',        light: '#5856d6', dark: '#8f8cff' }
+    };
+    // Small icons for the travel mode switch, like Google Maps
+    const MODE_ICON = {
+      walk: '<circle cx="13" cy="4" r="1.8"/><path d="M10 21l2.2-6.5L10 11l1.5-4 3 2.5 3 1M12.2 14.5 15 21M11.5 7 8 9l-1 3.5"/>',
+      cycle: '<circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9.5 9h6l3 7.5M9.5 9 12 16.5h-6.5M14 6h3"/>',
+      ebike: '<circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9.5 9h6l3 7.5M9.5 9 12 16.5h-6.5"/><path d="M14 2.5 12 6h2.5L12.5 9" stroke-width="1.6"/>',
+      moto: '<circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="M5 17h5l3-5h4l2 5M13 12l-1.5-4H9M17 12l-1-3h-2M8 12h4"/>',
+      drive: '<path d="M4 16v-3.5L6 7.5A2 2 0 0 1 7.9 6h8.2A2 2 0 0 1 18 7.5l2 5V16a1 1 0 0 1-1 1h-1.5M6.5 17H5a1 1 0 0 1-1-1M4 12.5h16M9.5 17h5"/><circle cx="8" cy="17" r="1.8"/><circle cx="16" cy="17" r="1.8"/>'
     };
     const BIKE_MODES = ['cycle', 'ebike'];
     const isBike = (m = mode) => BIKE_MODES.includes(m);
@@ -3169,8 +3186,12 @@
     function modeSwitch() {
       const wrap = el('div', 'modes');
       for (const key of Object.keys(MODES)) {
-        const b = el('button', key === mode ? 'on' : '', MODES[key].label);
+        const b = el('button', key === mode ? 'on' : '');
         b.type = 'button';
+        b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+          + MODE_ICON[key] + '</svg>';   // fixed icons, no user text
+        b.append(el('span', null, MODES[key].label));
+        b.setAttribute('aria-pressed', String(key === mode));
         b.addEventListener('click', () => setMode(key));
         wrap.appendChild(b);
       }
@@ -4628,7 +4649,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.11.29f';
+    const APP_VERSION = '2026.11.29g';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;
@@ -4953,7 +4974,7 @@
           panel.append(box);
         };
         section('What it does', [
-          name + ' is a free map for Singapore delivery riders: search places, get cycling, motorbike, driving or walking routes with spoken directions, and see rain, traffic, parking, toilets and shelters.'
+          name + ' is a free map for Singapore delivery riders: search places, get walking, cycling, e-bike, motorcycle or driving routes with spoken directions, and see rain, traffic, parking, toilets and shelters.'
         ]);
         section('Your privacy', [
           'Your location stays on your phone. It is used to show where you are and guide you, and is never stored.',
@@ -5017,11 +5038,11 @@
         const name = document.title;
         panel.classList.add('welcome');
         panel.append(el('h2', null, 'Welcome to ' + name));
-        panel.append(el('p', 'sheet-note', 'A free map for every rider in Singapore: motorbikes, bicycles, e-bikes and cars.'));
+        panel.append(el('p', 'sheet-note', 'A free map for every rider in Singapore: bicycles, e-bikes, motorcycles and cars.'));
         // What do you ride? Sets the route mode (changeable any time on the route card)
         panel.append(el('p', 'welcome-ask', 'What do you ride?'));
         const pick = el('div', 'ride-pick');
-        const choices = [['moto', '🛵', 'Motorbike'], ['cycle', '🚲', 'Bicycle'], ['ebike', '⚡', 'E-bike'], ['drive', '🚗', 'Car']];
+        const choices = [['cycle', '🚲', 'Bicycle'], ['ebike', '⚡', 'E-bike'], ['moto', '🛵', 'Motorcycle'], ['drive', '🚗', 'Car']];
         const buttons = choices.map(([key, icon, label]) => {
           const b = el('button', key === mode ? 'on' : '');
           b.append(el('span', 'rp-icon', icon), el('span', null, label));
