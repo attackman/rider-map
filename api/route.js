@@ -6,6 +6,7 @@
 const { quickLimit, tooMany } = require('./_security');
 const { addRoadSigns } = require('./_lanes');
 const { speedLimits } = require('./_speed');
+const { pathShare } = require('./_paths');
 
 let cachedToken = null;
 let tokenExpiresAt = 0; // milliseconds
@@ -115,6 +116,16 @@ function withSpeeds(coords) {
   try { return speedLimits(coords); } catch (e) { console.warn('speed limits:', e.message); return []; }
 }
 
+// Share of the route on LTA cycling paths and NParks park connectors
+function withPaths(coords, q) {
+  try {
+    const out = pathShare(coords);
+    // TEMPORARY: the same at other distances, to tune how close counts as "on the path"
+    if (q && q.ptest === '1') out.test = [4, 6, 8, 10, 12, 16, 25].map((t) => [t, pathShare(coords, t).share]);
+    return out;
+  } catch (e) { console.warn('paths:', e.message); return undefined; }
+}
+
 function parsePoint(text) {
   const parts = String(text || '').split(',').map(Number);
   if (parts.length !== 2 || !parts.every(Number.isFinite)) return null;
@@ -167,7 +178,8 @@ module.exports = async (req, res) => {
       time_s: Number(summary.total_time) || null,
       coordinates: coords,
       steps: withSigns(parseSteps(data.route_instructions), coords),
-      speeds: withSpeeds(coords)
+      speeds: withSpeeds(coords),
+      paths: type === 'drive' ? undefined : withPaths(coords, q)
     });
   } catch (err) {
     console.error('route error', err && err.message);
