@@ -5,7 +5,10 @@
 async function emailFeedback({ message, contact, version }) {
   const key = String(process.env.RESEND_API_KEY || '').trim();
   const to = String(process.env.FEEDBACK_EMAIL_TO || '').trim();
-  if (!key || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return false;
+  if (!key || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    console.warn('feedback email off: ' + (!key ? 'RESEND_API_KEY missing' : 'FEEDBACK_EMAIL_TO is not an email address'));
+    return false;
+  }
   const when = new Date().toLocaleString('en-SG', { timeZone: 'Asia/Singapore', dateStyle: 'medium', timeStyle: 'short' });
   const body = {
     from: String(process.env.FEEDBACK_EMAIL_FROM || 'RiderKaki <onboarding@resend.dev>'),
@@ -23,7 +26,8 @@ async function emailFeedback({ message, contact, version }) {
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
-    if (!resp.ok) console.error('feedback email failed', resp.status);
+    if (resp.ok) console.log('feedback email sent');
+    else console.error('feedback email failed', resp.status, (await resp.text().catch(() => '')).slice(0, 200));
     return resp.ok;
   } catch (e) {
     console.error('feedback email error', e && e.message);
