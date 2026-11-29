@@ -4,9 +4,14 @@
 
 async function emailFeedback({ message, contact, version }) {
   const key = String(process.env.RESEND_API_KEY || '').trim();
-  const to = String(process.env.FEEDBACK_EMAIL_TO || '').trim();
-  if (!key || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-    console.warn('feedback email off: ' + (!key ? 'RESEND_API_KEY missing' : 'FEEDBACK_EMAIL_TO is not an email address'));
+  // Accepts "me@x.com", " me@x.com ", "\"me@x.com\"", "Eddie <me@x.com>" or "mailto:me@x.com"
+  const raw = String(process.env.FEEDBACK_EMAIL_TO || '');
+  const found = raw.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+  const to = found ? found[0] : '';
+  if (!key || !to) {
+    console.warn('feedback email off: ' + (!key ? 'RESEND_API_KEY missing'
+      : 'FEEDBACK_EMAIL_TO has no email address in it (' + raw.trim().length + ' characters, '
+        + (raw.includes('@') ? 'has' : 'no') + ' @)'));
     return false;
   }
   const when = new Date().toLocaleString('en-SG', { timeZone: 'Asia/Singapore', dateStyle: 'medium', timeStyle: 'short' });
