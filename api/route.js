@@ -156,7 +156,7 @@ module.exports = async (req, res) => {
     return res.status(400).json({ error: 'Start and end must both be places in Singapore' });
   }
   // Each route asks OneMap, whose allowance RiderKaki shares with every rider
-  if (!(await sharedLimit(req, 'route', 20, 90, 60))) return tooMany(res);
+  if (!(await sharedLimit(req, 'route', 10, 90, 60))) return tooMany(res);
 
   try {
     let token = await getToken();

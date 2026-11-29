@@ -323,7 +323,7 @@ module.exports = async (req, res) => {
     return res.status(200).json({ results: [] });
   }
   // Each search asks OneMap and Photon; typing a name sends a few, so the soft limit is generous
-  if (!(await sharedLimit(req, 'search', 60, 150, 120))) return tooMany(res);
+  if (!(await sharedLimit(req, 'search', 30, 150, 120))) return tooMany(res);
   const lat = readCoord(query.lat, 1.1, 1.5);
   const lng = readCoord(query.lng, 103.5, 104.2);
   const isPostalCode = /^\d{6}$/.test(q);
