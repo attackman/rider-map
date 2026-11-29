@@ -7,6 +7,7 @@ const { quickLimit, tooMany } = require('./_security');
 const { addRoadSigns } = require('./_lanes');
 const { speedLimits } = require('./_speed');
 const { pathShare } = require('./_paths');
+const { crossingsAlong } = require('./_crossings');
 
 let cachedToken = null;
 let tokenExpiresAt = 0; // milliseconds
@@ -116,6 +117,11 @@ function withSpeeds(coords) {
   try { return speedLimits(coords); } catch (e) { console.warn('speed limits:', e.message); return []; }
 }
 
+// Road crossings on a bicycle or walking route: [[metres along, 's' | 'b' | 'z'], ...]
+function withCrossings(coords) {
+  try { return crossingsAlong(coords); } catch (e) { console.warn('crossings:', e.message); return undefined; }
+}
+
 // Share of the route on LTA cycling paths and NParks park connectors
 function withPaths(coords) {
   try {
@@ -176,7 +182,8 @@ module.exports = async (req, res) => {
       coordinates: coords,
       steps: withSigns(parseSteps(data.route_instructions), coords),
       speeds: withSpeeds(coords),
-      paths: type === 'drive' ? undefined : withPaths(coords)
+      paths: type === 'drive' ? undefined : withPaths(coords),
+      crossings: type === 'drive' ? undefined : withCrossings(coords)
     });
   } catch (err) {
     console.error('route error', err && err.message);

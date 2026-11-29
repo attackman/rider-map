@@ -71,9 +71,6 @@
   "functions": {
     "api/lta.js": {
       "maxDuration": 30
-    },
-    "api/data-export.js": {
-      "maxDuration": 60
     }
   }
 }
