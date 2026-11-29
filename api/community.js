@@ -7,6 +7,8 @@
 //            { type: 'tipflag',  id }                                flag a tip as wrong or rude
 //            { type: 'feedback', message, contact }                  "Send feedback"
 //            { type: 'event',    event }                             anonymous feature count
+//            { type: 'pathreport', kind, note, lat, lng }             problem on a cycling path
+//            { type: 'pathvote', id, vote: 'still' | 'cleared' }     answer to a path problem
 // Stored in RiderKaki's free Neon database in Singapore (see _db.js). The app only ever adds rows
 // and reads reports and tips: nothing can be changed or deleted through it, and feedback and
 // counts are only read by the owner in the Neon console.
@@ -18,8 +20,39 @@ const { query } = require('./_db');
 const ALLOWED_COLUMNS = {
   place_reports: ['kind', 'name', 'category', 'note', 'lat', 'lng', 'reporter'],
   feedback: ['message', 'contact', 'app_version'],
-  usage_events: ['name']
+  usage_events: ['name'],
+  path_reports: ['kind', 'note', 'lat', 'lng', 'reporter'],
+  path_votes: ['report_id', 'vote', 'reporter']
 };
+
+// Path problems: shown for 7 days from the last time a rider saw them, unless 2 riders say "Cleared"
+const PATH_KINDS = ['blocked', 'works', 'roots', 'flood', 'other'];
+const PATH_DAYS = 7;
+const PATH_CLEARED = 2;
+
+function pathProblems(reports, votes) {
+  const now = Date.now();
+  const byReport = new Map();
+  for (const v of votes) {
+    const k = String(v.report_id);
+    if (!byReport.has(k)) byReport.set(k, []);
+    byReport.get(k).push(v);
+  }
+  const out = [];
+  for (const r of reports) {
+    const vs = (byReport.get(String(r.id)) || []).map((v) => ({ ...v, t: new Date(v.created_at).getTime() }));
+    const made = new Date(r.created_at).getTime();
+    const stills = vs.filter((v) => v.vote === 'still');
+    const seen = Math.max(made, ...stills.map((v) => v.t));
+    const cleared = new Set(vs.filter((v) => v.vote === 'cleared' && v.t > seen).map((v) => v.reporter)).size;
+    if (now - seen > PATH_DAYS * 86400000 || cleared >= PATH_CLEARED) continue;
+    const confirmers = new Set(stills.map((v) => v.reporter));
+    confirmers.delete(r.reporter);
+    out.push({ id: Number(r.id), kind: r.kind, note: r.note || '', lat: Number(r.lat), lng: Number(r.lng),
+               at: new Date(made).toISOString(), seen: new Date(seen).toISOString(), still: confirmers.size, cleared });
+  }
+  return out;
+}
 
 const CATEGORIES = ['Shop', 'Food', 'Office', 'Condo or HDB gate', 'Loading bay', 'Rider waiting area', 'Other'];
 
@@ -114,7 +147,12 @@ async function readCommunity(res) {
   const read = (kinds, limit) => query(
     'select id, kind, name, category, note, lat, lng, created_at, reporter from place_reports'
     + ' where kind = any($1) and created_at >= $2 order by created_at desc limit $3', [kinds, since, limit]);
-  const parts = await Promise.all([read(['closed', 'missing'], 3000), read(['tip'], 3000), read(['tipflag'], 5000)]);
+  const recent = new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString();
+  const [parts, reports, votes] = await Promise.all([
+    Promise.all([read(['closed', 'missing'], 3000), read(['tip'], 3000), read(['tipflag'], 5000)]),
+    query('select id, kind, note, lat, lng, created_at, reporter from path_reports where created_at >= $1 order by created_at desc limit 2000', [recent]),
+    query('select report_id, vote, reporter, created_at from path_votes where created_at >= $1 order by created_at desc limit 5000', [recent])
+  ]);
   // ids come back as text (big numbers); lat/lng as numbers; times as ISO text
   const rows = [].concat(...parts).map((r) => Object.assign(r, {
     id: Number(r.id), lat: Number(r.lat), lng: Number(r.lng),
@@ -123,7 +161,8 @@ async function readCommunity(res) {
   return res.status(200).json({
     closed: group(rows.filter((r) => r.kind === 'closed')).filter((g) => g.count >= CLOSED_NEEDS).map(({ name, lat, lng, count, last }) => ({ name, lat, lng, count, last })),
     missing: group(rows.filter((r) => r.kind === 'missing')),
-    tips: groupTips(rows)
+    tips: groupTips(rows),
+    paths: pathProblems(reports, votes)
   });
 }
 
@@ -147,9 +186,10 @@ async function save(req, res) {
   }
   const limits = { closed: [[6, 3600], [20, 86400]], missing: [[6, 3600], [20, 86400]],
                    tip: [[6, 3600], [20, 86400]], tipflag: [[10, 3600], [30, 86400]],
-                   feedback: [[5, 3600], [15, 86400]], event: [[150, 3600]] }[b.type];
+                   feedback: [[5, 3600], [15, 86400]], event: [[150, 3600]],
+                   pathreport: [[6, 3600], [20, 86400]], pathvote: [[30, 3600], [80, 86400]] }[b.type];
   if (limits) {
-    const group = ['missing', 'closed', 'tip'].includes(b.type) ? 'report' : b.type;
+    const group = ['missing', 'closed', 'tip', 'pathreport'].includes(b.type) ? 'report' : b.type;
     for (const [limit, seconds] of limits) {
       if (!(await dbLimit(who, group + seconds, limit, seconds))) {
         if (b.type === 'event') return res.status(200).json({ ok: true });   // quietly skip extra counts
@@ -197,6 +237,29 @@ async function save(req, res) {
     if (!/^[a-z_:]{2,40}$/.test(name)) return res.status(400).json({ error: 'Unknown event' });
     table = 'usage_events';
     row = { name };
+  } else if (b.type === 'pathreport') {
+    const lat = Number(b.lat), lng = Number(b.lng);
+    if (!PATH_KINDS.includes(b.kind)) return res.status(400).json({ error: 'What kind of problem is it?' });
+    if (!inSingapore(lat, lng)) return res.status(400).json({ error: 'That spot is not in Singapore.' });
+    // The same problem already reported close by: count this as "Still there" instead of a new pin
+    const near = await query('select id, lat, lng from path_reports where kind = $1 and created_at > now() - interval \'' + PATH_DAYS + ' days\''
+      + ' and lat between $2 and $3 and lng between $4 and $5 order by created_at desc limit 20',
+      [b.kind, lat - 0.0005, lat + 0.0005, lng - 0.0005, lng + 0.0005]);
+    const same = near.find((r) => metresApart({ lat: Number(r.lat), lng: Number(r.lng) }, { lat, lng }) < 40);
+    if (same) {
+      table = 'path_votes';
+      row = { report_id: Number(same.id), vote: 'still', reporter: who };
+    } else {
+      table = 'path_reports';
+      row = { kind: b.kind, note: clean(b.note, 120) || null, lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)), reporter: who };
+    }
+  } else if (b.type === 'pathvote') {
+    const id = Number(b.id);
+    if (!Number.isSafeInteger(id) || id < 1 || !['still', 'cleared'].includes(b.vote)) return res.status(400).json({ error: 'Unknown report' });
+    const found = await query('select id from path_reports where id = $1', [id]);
+    if (!found.length) return res.status(400).json({ error: 'That report has gone.' });
+    table = 'path_votes';
+    row = { report_id: id, vote: b.vote, reporter: who };
   } else {
     return res.status(400).json({ error: 'Unknown request' });
   }
@@ -231,3 +294,4 @@ module.exports = async (req, res) => {
 module.exports.CATEGORIES = CATEGORIES;
 module.exports.tipProblem = tipProblem;
 module.exports.groupTips = groupTips;
+module.exports.pathProblems = pathProblems;
