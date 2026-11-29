@@ -4,7 +4,7 @@
 // - App files (icons, map library): use the saved copy, refresh it in the background.
 // - Search and routes (/api/...) and map tiles: never saved, always live.
 
-const CACHE = 'riderkaki-v26';
+const CACHE = 'riderkaki-v27';
 const APP_FILES = [
   '/',
   '/manifest.webmanifest',
@@ -42,8 +42,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((resp) => {
-          const copy = resp.clone();
-          caches.open(CACHE).then((cache) => cache.put('/', copy));
+          // Only the real home page is kept for offline use (never an error page or another page)
+          if (resp.ok && url.origin === self.location.origin && url.pathname === '/') {
+            const copy = resp.clone();
+            caches.open(CACHE).then((cache) => cache.put('/', copy));
+          }
           return resp;
         })
         .catch(() => caches.match('/'))

@@ -6,7 +6,7 @@
 //   heat:     heat stress (WBGT) readings by station: Low / Moderate / High
 // If one feed is down, the others are still returned.
 
-const { quickLimit, tooMany } = require('./_security');
+const { quickLimit, tooMany, allowSite, notAllowed } = require('./_security');
 
 const BASE = 'https://api-open.data.gov.sg/v2/real-time/api/';
 
@@ -78,16 +78,24 @@ function readHeat(data) {
   })).filter((r) => r.lat !== null && r.lng !== null && r.level);
 }
 
+const weatherMemo = { at: 0, pending: null };
+
 module.exports = async (req, res) => {
+  if (!allowSite(req, res)) return notAllowed(res);
   if (!quickLimit(req, 'weather', 30, 60000)) return tooMany(res);   // extra words in the address skip the cache
-  const [forecast, rainfall, heat] = await Promise.allSettled([
-    getFeed('two-hr-forecast'),
-    getFeed('rainfall'),
-    getFeed('weather?api=wbgt')
-  ]);
+  // One copy shared by every request to this server copy for a minute, so extra words in the
+  // address can't make RiderKaki ask NEA again and again
+  const now = Date.now();
+  if (!weatherMemo.pending || now - weatherMemo.at > 60000) {
+    weatherMemo.at = now;
+    weatherMemo.pending = Promise.allSettled([getFeed('two-hr-forecast'), getFeed('rainfall'), getFeed('weather?api=wbgt')]);
+  }
+  const [forecast, rainfall, heat] = await weatherMemo.pending;
 
   if ([forecast, rainfall, heat].every((r) => r.status === 'rejected')) {
-    return res.status(502).json({ error: forecast.reason.message });
+    weatherMemo.pending = null;
+    console.error('weather failed', forecast.reason && forecast.reason.message);
+    return res.status(502).json({ error: 'Weather is not available right now. Please try again.' });
   }
 
   const out = {

@@ -8,7 +8,7 @@
 //   /api/lta?kind=floods      PUB flash flood alerts in force now
 // Uses LTA DataMall with the free key stored in Vercel as LTA_ACCOUNT_KEY.
 
-const { quickLimit, tooMany } = require('./_security');
+const { quickLimit, tooMany, allowSite, notAllowed } = require('./_security');
 const { readCameras, readGovCameras, mergeCameras, readSpeedBands, readFloods } = require('./_roads');
 
 const BASE = 'https://datamall2.mytransport.sg/ltaodataservice/';
@@ -105,6 +105,14 @@ async function remembered(name, maxAgeMs, load) {
     .then((value) => { entry.value = value; entry.at = Date.now(); return value; })
     .finally(() => { entry.pending = null; });
   return entry.pending;
+}
+
+// Bicycle parking is remembered per spot; drop old spots so memory stays small
+function forgetOld() {
+  const names = Object.keys(memo).filter((n) => n.startsWith('bike:'));
+  if (names.length < 500) return;
+  const now = Date.now();
+  for (const n of names) if (!memo[n].pending && now - memo[n].at > 3600000) delete memo[n];
 }
 
 function readIncidents(rows) {
@@ -224,7 +232,8 @@ function readBikeParking(rows) {
 }
 
 module.exports = async (req, res) => {
-  const kind = (req.query && req.query.kind) || '';
+  if (!allowSite(req, res)) return notAllowed(res);
+  const kind = String((req.query && req.query.kind) || '');
   // Ignore stray spaces, line breaks or quotes picked up when the key was pasted
   const key = String(process.env.LTA_ACCOUNT_KEY || '').trim().replace(/^["']|["']$/g, '');
   if (!key) {
@@ -238,7 +247,7 @@ module.exports = async (req, res) => {
   if (kind === 'traffic' && !quickLimit(req, 'lta-traffic', 6, 60000)) return tooMany(res);
   try {
     if (kind === 'incidents') {
-      const rows = await fetchAll('TrafficIncidents', key, 4);
+      const rows = await remembered('incidents', 60000, () => fetchAll('TrafficIncidents', key, 4));
       res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=300');
       return res.status(200).json({ incidents: readIncidents(rows) });
     }
@@ -254,13 +263,13 @@ module.exports = async (req, res) => {
       return res.status(200).json({ stop, services });
     }
     if (kind === 'busstops') {
-      const rows = await fetchAll('BusStops', key, 14);           // about 5,200 stops, 500 a page
+      const rows = await remembered('busstops', 6 * 3600000, () => fetchAll('BusStops', key, 14));   // about 5,200 stops
       // Bus stops hardly change: keep a copy for a day, and keep serving it for a week if LTA is down
       res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
       return res.status(200).json({ busstops: readBusStops(rows) });
     }
     if (kind === 'carparks') {
-      const rows = await fetchAll('CarParkAvailabilityv2', key, 12);
+      const rows = await remembered('carparks', 60000, () => fetchAll('CarParkAvailabilityv2', key, 12));
       res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=300');
       return res.status(200).json({ carparks: readCarparks(rows) });
     }
@@ -293,7 +302,10 @@ module.exports = async (req, res) => {
       // share one cached answer.
       const lat = Number(req.query.lat), lng = Number(req.query.lng);
       if (!(lat > 1.1 && lat < 1.5 && lng > 103.5 && lng < 104.2)) return res.status(400).json({ error: 'Give a point in Singapore' });
-      const rows = await fetchPage('BicycleParkingv2?Lat=' + lat.toFixed(3) + '&Long=' + lng.toFixed(3) + '&Dist=0.6', key, 0);
+      const spot = lat.toFixed(3) + '&Long=' + lng.toFixed(3);
+      if (!quickLimit(req, 'lta-bikeparking', 20, 60000)) return tooMany(res);
+      const rows = await remembered('bike:' + spot, 6 * 3600000, () => fetchPage('BicycleParkingv2?Lat=' + spot + '&Dist=0.6', key, 0));
+      forgetOld();
       res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');   // racks rarely change
       return res.status(200).json({ bikeparking: readBikeParking(rows) });
     }

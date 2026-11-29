@@ -9,8 +9,8 @@
   <!-- How the link looks when shared on WhatsApp, Telegram or Instagram -->
   <meta property="og:title" content="RiderKaki: the free map for SG delivery riders" />
   <meta property="og:description" content="Voice directions, rain alerts, live parking lots and one-tap ETA to customers. No download needed." />
-  <meta property="og:image" content="https://rider-map-theta.vercel.app/icon-512.png" />
-  <meta property="og:url" content="https://rider-map-theta.vercel.app/" />
+  <meta property="og:image" content="https://riderkaki.sg/icon-512.png" />
+  <meta property="og:url" content="https://riderkaki.sg/" />
   <meta property="og:type" content="website" />
 
   <!-- Install as an app -->
@@ -22,7 +22,9 @@
   <meta name="apple-mobile-web-app-title" content="RiderKaki" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.css" integrity="sha384-S+OnE5M4U3Qc2nR0RgljGrVs06xqfRg8L7uFk/pOF5+sRuSDG4oKkqKZmFrx7w09" crossorigin="anonymous" />
+  <!-- The map library must be exactly the copy checked when this version was made (browsers refuse a changed file) -->
+  <script type="importmap">{ "integrity": { "https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.mjs": "sha384-uLwQnFL74rrONqIWx/ubL4wcAtA2h08tbMDZd9U4KbQ7GhaA7S1XKepHU89UkU7C" } }</script>
   <!-- Vercel Web Analytics: anonymous visitor counts, no cookies (switch on under Analytics in Vercel) -->
   <script defer src="/_vercel/insights/script.js"></script>
   <!-- Apple-style type: SF Pro on Apple devices; Inter (a free, very similar font) elsewhere -->
@@ -4695,7 +4697,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.11.29j';
+    const APP_VERSION = '2026.11.29k';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;

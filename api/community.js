@@ -14,7 +14,7 @@
 // counts are only read by the owner in the Neon console.
 // Each visitor is limited (see _security.js) and stored only as a one-way scrambled code.
 
-const { visitorCode, dbLimit, quickLimit, tooMany } = require('./_security');
+const { visitorCode, dbLimit, quickLimit, tooMany, fromOwnSite, notAllowed } = require('./_security');
 const { query } = require('./_db');
 const { emailFeedback } = require('./_notify');
 
@@ -106,8 +106,13 @@ const CLOSED_NEEDS = 2;
 const RUDE = /\b(fuck\w*|shit\w*|bitch\w*|knn|kanina\w*|lanjiao|lj|pukimak|cheebai|chibai|cb|nabei)\b/i;
 const CONTACT = /\b(whats\s?app|telegram|tele|wechat|signal|call me|text me|sms me|dm me|pm me|contact me|add me)\b/i;
 const LINK = /(https?:|www\.|\b(t|wa|bit|tinyurl)\.(me|ly|com)\b|\b[a-z0-9-]+\s*(\.|\bdot\b)\s*(com|sg|net|org|io|ly|me|co|xyz|info|biz|app|link|site|online|top|club|shop|vip|asia|cc|tk)\b|\/\/)/i;
+// Anything other riders will see (tips, added places, path problems): no adverts or contact details
 function tipProblem(text) {
   if (text.length < 4 || (text.match(/[a-z]/gi) || []).length < 3) return 'Please write a little more.';
+  return spamProblem(text);
+}
+function spamProblem(text) {
+  if (!text) return null;
   if (LINK.test(text)) return 'Please leave out links.';
   if (/\S+@\S+\.\S+/.test(text)) return 'Please leave out email addresses.';
   // Phone numbers, even written with spaces, dots or dashes between the digits ("9 1 2 3 4 5 6 7")
@@ -167,13 +172,21 @@ async function readCommunity(res) {
   });
 }
 
+// Only JSON from the app: a plain form or text sent by another website is turned away
 function readBody(req) {
-  if (req.body && typeof req.body === 'object') return req.body;
-  try { return JSON.parse(req.body || '{}'); } catch (e) { return {}; }
+  let body;
+  try { body = req.body; } catch (e) { return null; }       // Vercel throws on broken JSON
+  if (typeof body === 'string') { try { body = JSON.parse(body || '{}'); } catch (e) { return null; } }
+  return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
 }
 
 async function save(req, res) {
+  if (!fromOwnSite(req)) return notAllowed(res);
+  if (!/^application\/json\b/i.test(String((req.headers && req.headers['content-type']) || ''))) {
+    return res.status(415).json({ error: 'Unknown request' });
+  }
   const b = readBody(req);
+  if (!b) return res.status(400).json({ error: 'Unknown request' });
   if (b.website) return res.status(200).json({ ok: true }); // a hidden field only robots fill in
 
   // Limits per visitor, so nobody can flood the map or the feedback inbox
@@ -185,12 +198,22 @@ async function save(req, res) {
     const problem = tipProblem(tipText);
     if (problem) return res.status(400).json({ error: problem });
   }
+  // Place names and notes, and notes on path problems, show on everyone's map too
+  if (['closed', 'missing', 'pathreport'].includes(b.type)) {
+    const problem = spamProblem(clean(b.name, 80)) || spamProblem(clean(b.note, 200));
+    if (problem) return res.status(400).json({ error: problem });
+  }
   const limits = { closed: [[6, 3600], [20, 86400]], missing: [[6, 3600], [20, 86400]],
                    tip: [[6, 3600], [20, 86400]], tipflag: [[10, 3600], [30, 86400]],
                    feedback: [[5, 3600], [15, 86400]], event: [[150, 3600]],
                    pathreport: [[6, 3600], [20, 86400]], pathvote: [[30, 3600], [80, 86400]] }[b.type];
   if (limits) {
     const group = ['missing', 'closed', 'tip', 'pathreport'].includes(b.type) ? 'report' : b.type;
+    // An emergency brake for everyone together, in case many machines flood the map at once
+    const brake = { report: [300, 3600], tipflag: [300, 3600], pathvote: [600, 3600], feedback: [100, 86400] }[group];
+    if (brake && !(await dbLimit('everyone', 'all-' + group, brake[0], brake[1]))) {
+      return tooMany(res, 'RiderKaki is very busy right now. Please try again later.');
+    }
     for (const [limit, seconds] of limits) {
       if (!(await dbLimit(who, group + seconds, limit, seconds))) {
         if (b.type === 'event') return res.status(200).json({ ok: true });   // quietly skip extra counts
@@ -273,7 +296,10 @@ async function save(req, res) {
   await query('insert into ' + table + ' (' + cols.join(', ') + ') values (' + cols.map((_, i) => '$' + (i + 1)).join(', ') + ')',
     cols.map((c) => row[c]));
   // A copy of each feedback message to the owner's inbox (feedback is saved even if this fails)
-  if (table === 'feedback') await emailFeedback({ message: row.message, contact: row.contact, version: row.app_version });
+  // (at most 40 emails a day, so a flood of feedback can't bury the inbox or use up the email plan)
+  if (table === 'feedback' && await dbLimit('everyone', 'feedback-email', 40, 86400)) {
+    await emailFeedback({ message: row.message, contact: row.contact, version: row.app_version });
+  }
   return res.status(200).json({ ok: true });
 }
 
@@ -296,5 +322,6 @@ module.exports = async (req, res) => {
 
 module.exports.CATEGORIES = CATEGORIES;
 module.exports.tipProblem = tipProblem;
+module.exports.spamProblem = spamProblem;
 module.exports.groupTips = groupTips;
 module.exports.pathProblems = pathProblems;

@@ -3,7 +3,7 @@
 // Logs in to OneMap with ONEMAP_EMAIL / ONEMAP_PASSWORD (Vercel environment
 // variables), asks OneMap for a route, and returns the line plus distance and time.
 
-const { quickLimit, tooMany } = require('./_security');
+const { sharedLimit, tooMany, allowSite, notAllowed } = require('./_security');
 const { addRoadSigns } = require('./_lanes');
 const { speedLimits } = require('./_speed');
 const { pathShare } = require('./_paths');
@@ -146,7 +146,7 @@ async function fetchRoute(start, end, type, token) {
 }
 
 module.exports = async (req, res) => {
-  if (!quickLimit(req, 'route', 120, 60000)) return tooMany(res);
+  if (!allowSite(req, res)) return notAllowed(res);
   const q = req.query || {};
   const start = parsePoint(q.start);
   const end = parsePoint(q.end);
@@ -155,6 +155,8 @@ module.exports = async (req, res) => {
   if (!start || !end) {
     return res.status(400).json({ error: 'Start and end must both be places in Singapore' });
   }
+  // Each route asks OneMap, whose allowance RiderKaki shares with every rider
+  if (!(await sharedLimit(req, 'route', 20, 90, 60))) return tooMany(res);
 
   try {
     let token = await getToken();
@@ -164,13 +166,14 @@ module.exports = async (req, res) => {
       resp = await fetchRoute(start, end, type, token);
     }
     if (!resp.ok) {
-      return res.status(502).json({ error: 'OneMap route failed (status ' + resp.status + ')' });
+      console.error('route: OneMap status', resp.status);
+      return res.status(502).json({ error: 'Directions are not working right now. Please try again.' });
     }
 
     const data = await resp.json();
     const coords = data.route_geometry ? decodeRoute(data.route_geometry) : null;
     if (!coords) {
-      return res.status(404).json({ error: data.status_message || 'No route found between these places' });
+      return res.status(404).json({ error: 'No route found between these places' });
     }
 
     const summary = data.route_summary || {};
