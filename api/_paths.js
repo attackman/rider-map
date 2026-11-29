@@ -27,6 +27,7 @@ function load() {
   };
   for (const line of DATA.c || []) add(line, 'c');
   for (const line of DATA.p || []) add(line.slice(1), 'p');   // first item is the loop number
+  for (const line of DATA.n || []) add(line.slice(1), 'p');   // NParks paths open to cycling (park connectors, parks)
   return GRID;
 }
 

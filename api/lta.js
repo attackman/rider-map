@@ -205,6 +205,24 @@ function readArrival(json, now = Date.now()) {
   return services;
 }
 
+// LTA bicycle parking: { Description, Latitude, Longitude, RackType, RackCount, ShelterIndicator }
+function readBikeParking(rows) {
+  const out = [];
+  for (const r of rows || []) {
+    const lat = Number(r.Latitude), lng = Number(r.Longitude);
+    if (!(lat > 1.1 && lat < 1.5 && lng > 103.5 && lng < 104.2)) continue;
+    const lots = Number(r.RackCount);
+    out.push({
+      name: String(r.Description || 'Bicycle parking').replace(/\s+/g, ' ').trim().slice(0, 80),
+      lat: Number(lat.toFixed(5)), lng: Number(lng.toFixed(5)),
+      type: String(r.RackType || '').replace(/_/g, ' ').trim().slice(0, 40),
+      lots: Number.isFinite(lots) && lots > 0 && lots < 5000 ? Math.round(lots) : null,
+      sheltered: /^y/i.test(String(r.ShelterIndicator || ''))
+    });
+  }
+  return out.slice(0, 300);
+}
+
 module.exports = async (req, res) => {
   const kind = (req.query && req.query.kind) || '';
   // Ignore stray spaces, line breaks or quotes picked up when the key was pasted
@@ -270,7 +288,16 @@ module.exports = async (req, res) => {
       res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=120');
       return res.status(200).json({ floods });
     }
-    return res.status(400).json({ error: 'Ask for kind=incidents, kind=carparks, kind=busstops, kind=arrival, kind=traffic, kind=cameras or kind=floods' });
+    if (kind === 'bikeparking') {
+      // Bicycle racks within about 600 m. The point is rounded to about 100 m, so riders nearby
+      // share one cached answer.
+      const lat = Number(req.query.lat), lng = Number(req.query.lng);
+      if (!(lat > 1.1 && lat < 1.5 && lng > 103.5 && lng < 104.2)) return res.status(400).json({ error: 'Give a point in Singapore' });
+      const rows = await fetchPage('BicycleParkingv2?Lat=' + lat.toFixed(3) + '&Long=' + lng.toFixed(3) + '&Dist=0.6', key, 0);
+      res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');   // racks rarely change
+      return res.status(200).json({ bikeparking: readBikeParking(rows) });
+    }
+    return res.status(400).json({ error: 'Ask for kind=incidents, kind=carparks, kind=busstops, kind=arrival, kind=traffic, kind=cameras, kind=floods or kind=bikeparking' });
   } catch (err) {
     console.error('lta error', err && err.message);   // details stay in the Vercel logs
     return res.status(err.status || 500).json({ error: err.name === 'AbortError' ? 'LTA took too long to answer' : 'Live data is not available right now. Please try again.' });
@@ -278,3 +305,4 @@ module.exports = async (req, res) => {
 };
 module.exports.readBusStops = readBusStops;
 module.exports.readArrival = readArrival;
+module.exports.readBikeParking = readBikeParking;
