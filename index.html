@@ -2307,7 +2307,7 @@
       if (key === chipsKey) return;
       chipsKey = key;
       chipsBox.innerHTML = '';
-      // Saved and recent places first (one tap to go there), then the layer switches
+      // The layer switches first, like Google Maps' category chips, then saved and recent places
       const catChips = [];
       for (const c of cats) {
         const on = !!shownLayers[c.layer];
@@ -2362,7 +2362,7 @@
         });
         chipsBox.append(chip);
       }
-      chipsBox.append(...catChips);
+      chipsBox.prepend(...catChips);
     }
 
     // ---------- search ----------
@@ -3337,8 +3337,6 @@
 
         const bounds = data.coordinates.reduce(
           (b, c) => b.extend(c), new maplibregl.LngLatBounds(data.coordinates[0], data.coordinates[0]));
-        const topSpace = document.querySelector('.search').offsetHeight + 30;
-        map.fitBounds(bounds, { padding: { top: topSpace, bottom: 340, left: 40, right: 60 }, maxZoom: 17 });
         setFollowMe(false);
         followAnchor = lastKnown ? [lastKnown.lng, lastKnown.lat] : null;   // start following once you move off
 
@@ -3351,6 +3349,11 @@
             el('small', null, '  ·  ' + formatTime(data.time_s) + ' ' + m.words));
           showTrip([summary, parkingBox() || parkPlanLine(), messageButton(data.time_s || 0)].filter(Boolean));
         }
+        // Fit the whole route into the map you can see: between the search bar and the trip card
+        const topSpace = document.querySelector('.search').offsetHeight + 30;
+        const cardSpace = card.hidden ? 0 : card.offsetHeight;
+        const bottomSpace = Math.max(120, Math.min(cardSpace + 24, window.innerHeight - topSpace - 140));
+        map.fitBounds(bounds, { padding: { top: topSpace, bottom: bottomSpace, left: 40, right: 60 }, maxZoom: 17 });
         track('route_' + mode);
         noteRouteDone();
         if (autoStartRide) { autoStartRide = false; startRide(); }
@@ -4648,10 +4651,13 @@
         // Share of the route still ahead, applied to OneMap's own distance and time
         const share = Math.min(1, progress.remaining_m / routeGeo.total);
         const metresLeft = (lastRoute.distance_m || routeGeo.total) * share;
-        secondsLeft = (lastRoute.time_s || 0) * share;
+        // Bicycles: the same time the trip card showed for the chosen route (paths are ridden slower)
+        const chosen = isBike() && bikeOptions[bikeChoice] && bikeOptions[bikeChoice].data === lastRoute ? bikeOptions[bikeChoice] : null;
+        secondsLeft = ((chosen && chosen.time) || lastRoute.time_s || 0) * share;
+        // Like Google Maps: time left big, then distance and arrival time
         info.append(
-          el('div', 'ride-left', formatDistance(Math.max(metresLeft, 1)) + ' · ' + formatTime(Math.max(secondsLeft, 60))),
-          el('div', 'sub', 'Arrive ' + arrivalClock(secondsLeft) + (end ? ' · ' + end.name : '')));
+          el('div', 'ride-left', formatTime(Math.max(secondsLeft, 60))),
+          el('div', 'sub', formatDistance(Math.max(metresLeft, 1)) + ' · Arrive ' + arrivalClock(secondsLeft)));
       } else {
         info.append(el('div', 'ride-left', end ? end.name : 'Riding'));
       }
@@ -4689,7 +4695,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.11.29i';
+    const APP_VERSION = '2026.11.29j';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;
