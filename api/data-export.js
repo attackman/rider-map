@@ -42,6 +42,48 @@ module.exports = async (req, res) => {
     const body = await file.text();
     info.size = body.length;
     if (req.query.sample) return res.status(200).json({ ...info, sample: body.slice(0, 3000) });
+    if (req.query.keys || req.query.compact) {
+      const fc = JSON.parse(body);
+      const feats = fc.features || [];
+      if (req.query.keys) {
+        // what the properties look like: for each key, its most common values
+        const stats = {};
+        for (const f of feats) for (const [k, v] of Object.entries(f.properties || {})) {
+          stats[k] = stats[k] || {}; const s = String(v).slice(0, 60); stats[k][s] = (stats[k][s] || 0) + 1;
+        }
+        const out = {};
+        for (const [k, m] of Object.entries(stats)) {
+          const vals = Object.entries(m).sort((a, b) => b[1] - a[1]);
+          out[k] = { distinct: vals.length, top: vals.slice(0, 25) };
+        }
+        return res.status(200).json({ ...info, features: feats.length, types: [...new Set(feats.map((f) => f.geometry && f.geometry.type))], keys: out });
+      }
+      // compact lines: [[value of `prop`, [[lng, lat], ...]], ...], simplified to ~1.5 m, optionally filtered
+      const prop = String(req.query.prop || '');
+      const [fk, fv] = String(req.query.filter || '').split(':');
+      const allowed = fv ? new Set(fv.split('|')) : null;
+      const toXY = (p) => [(p[0] - 103.8) * 111289, (p[1] - 1.35) * 110574];
+      const simplify = (g) => {
+        if (g.length <= 2) return g;
+        const xy = g.map(toXY), keep = g.map((_, i) => i === 0 || i === g.length - 1), st = [[0, g.length - 1]];
+        while (st.length) {
+          const [a, b] = st.pop(); const [ax, ay] = xy[a], [bx, by] = xy[b]; const len = Math.hypot(bx - ax, by - ay) || 1;
+          let far = 0, w = -1;
+          for (let i = a + 1; i < b; i++) { const d = Math.abs((bx - ax) * (ay - xy[i][1]) - (ax - xy[i][0]) * (by - ay)) / len; if (d > far) { far = d; w = i; } }
+          if (far > 1.5) { keep[w] = true; st.push([a, w], [w, b]); }
+        }
+        return g.filter((_, i) => keep[i]);
+      };
+      const out = [];
+      for (const f of feats) {
+        const pr = f.properties || {};
+        if (allowed && !allowed.has(String(pr[fk]))) continue;
+        const g = f.geometry || {};
+        const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : g.type === 'Point' ? [[g.coordinates]] : [];
+        for (const l of lines) out.push([prop ? pr[prop] : 0, simplify(l).map((c) => [Number(c[0].toFixed(5)), Number(c[1].toFixed(5))])]);
+      }
+      return res.status(200).json({ ...info, count: out.length, lines: out });
+    }
     res.setHeader('Content-Type', 'application/json');
     return res.status(200).send(body);
   } catch (err) {
