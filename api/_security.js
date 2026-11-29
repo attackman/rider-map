@@ -15,7 +15,7 @@ function clientIp(req) {
 }
 
 function visitorCode(req) {
-  const salt = process.env.RATE_SALT || process.env.SUPABASE_PUBLISHABLE_KEY || 'riderkaki';
+  const salt = process.env.RATE_SALT || 'riderkaki';
   return crypto.createHash('sha256').update(salt + '|' + clientIp(req)).digest('hex').slice(0, 32);
 }
 
@@ -35,25 +35,14 @@ function quickLimit(req, name, limit, windowMs) {
 
 // ---------- in the database: survives across server copies ----------
 async function dbLimit(code, name, limit, windowSeconds) {
-  const base = String(process.env.SUPABASE_URL || '').trim().replace(/\/$/, '');
-  const key = String(process.env.SUPABASE_PUBLISHABLE_KEY || '').trim();
-  if (!base || !key) return true;                       // not set up: don't block riders
-  const headers = { apikey: key, 'Content-Type': 'application/json' };
-  if (key.startsWith('eyJ')) headers.Authorization = 'Bearer ' + key;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
+  const { query, configured } = require('./_db');
+  if (!configured()) return true;                       // not set up: don't block riders
   try {
-    const resp = await fetch(base + '/rest/v1/rpc/allow_hit', {
-      method: 'POST', headers, signal: controller.signal,
-      body: JSON.stringify({ p_key: name + ':' + code, p_limit: limit, p_window_seconds: windowSeconds })
-    });
-    if (!resp.ok) { console.error('rate limit check failed', resp.status); return true; }   // fail open: keep the app working
-    return (await resp.json()) === true;
+    const rows = await query('select allow_hit($1, $2, $3) as ok', [name + ':' + code, limit, windowSeconds], 4000);
+    return !rows[0] || rows[0].ok !== false;
   } catch (e) {
     console.error('rate limit check error', e && e.message);
-    return true;
-  } finally {
-    clearTimeout(timer);
+    return true;                                        // fail open: keep the app working
   }
 }
 
