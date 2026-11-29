@@ -851,6 +851,26 @@
       return words.charAt(0).toUpperCase() + words.slice(1);
     }
 
+    // HDB block and house numbers on buildings when zoomed in, like Google Maps (the map style
+    // doesn't draw them, but its tiles have them: OpenStreetMap addresses)
+    function addBlockNumbers() {
+      if (map.getLayer('rk-housenumber')) return;
+      map.addLayer({
+        id: 'rk-housenumber', type: 'symbol', source: 'openmaptiles', 'source-layer': 'housenumber', minzoom: 16,
+        layout: {
+          'text-field': ['get', 'housenumber'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 16, 10, 18, 13],
+          'text-padding': 2
+        },
+        paint: {
+          'text-color': theme === 'dark' ? '#9aa4b2' : '#6e6a64',
+          'text-halo-color': theme === 'dark' ? NIGHT.halo : '#ffffff',
+          'text-halo-width': 1.2
+        }
+      });
+    }
+
     function addShopLayers() {
       // Hide the map style's own place icons (we draw our own, in both light and dark)
       for (const layer of map.getStyle().layers) {
@@ -1722,6 +1742,7 @@
 
     // Runs on first load and again after every light/dark switch
     map.on('style.load', () => {
+      try { addBlockNumbers(); } catch (e) { /* map still works without block numbers */ }
       try { addShopLayers(); } catch (e) { /* map still works without the shop layer */ }
       try { addOverlayLayers(); applyOverlayVisibility(); } catch (e) { /* map still works without these layers */ }
       map.addSource('route-alt', { type: 'geojson', data: altFeature() });
@@ -4346,7 +4367,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.11.29c';
+    const APP_VERSION = '2026.11.29d';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;
