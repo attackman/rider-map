@@ -681,7 +681,7 @@
     .toast { border-radius: 999px; padding: 10px 20px; }
     .next { border-radius: 22px; }
     /* Map controls (compass, credits) as round white buttons */
-    .maplibregl-ctrl-group { border-radius: 50% !important; box-shadow: var(--lift) !important; }
+    .maplibregl-ctrl-group { border-radius: 24px !important; box-shadow: var(--lift) !important; }
     .maplibregl-ctrl-group button { width: 48px !important; height: 48px !important; }
     /* Travel modes with icons: Walk, Bicycle, E-bike, Motorcycle, Car */
     .modes { border-radius: 18px; }
@@ -1150,28 +1150,23 @@
       for (const g of POI_GROUPS) {
         const filter = ['all', POI_BASE, ['in', KIND, ['literal', g.kinds]]];
         const full = g.id === 'mall' ? 1 : g.id === 'biz' ? 0.9 : 0.75;
+        // One symbol per place: the pin, with its name beside it from a closer zoom. The pin always
+        // shows; the name is dropped where it would overlap others (like Google Maps).
         map.addLayer({
           id: 'poi-' + g.id + '-dot', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi',
           minzoom: g.dotZoom, filter,
           layout: {
             'icon-image': PIN_ICON,
             'icon-size': ['interpolate', ['linear'], ['zoom'], g.dotZoom, full * 0.6, g.dotZoom + 2, full],
-            'icon-allow-overlap': false, 'icon-padding': 1,
-            'symbol-sort-key': ['coalesce', ['get', 'rank'], 99]
-          }
-        });
-        // Names beside the pins, in the pin's colour, like Google Maps
-        map.addLayer({
-          id: 'poi-' + g.id + '-name', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi',
-          minzoom: g.nameZoom, filter,
-          layout: {
-            'text-field': POI_NAME,
+            'icon-padding': 1,
+            'text-field': ['step', ['zoom'], '', g.nameZoom, POI_NAME],
             'text-font': ['Noto Sans Regular'],
             'text-size': g.id === 'mall' ? 13.5 : 12.5,
             'text-variable-anchor': ['left', 'right', 'top', 'bottom'],
             'text-radial-offset': g.id === 'mall' ? 1.25 : 1.05,
             'text-justify': 'auto',
             'text-max-width': 8,
+            'text-optional': true,
             'symbol-sort-key': ['coalesce', ['get', 'rank'], 99]
           },
           paint: {
@@ -4694,7 +4689,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.11.29h';
+    const APP_VERSION = '2026.11.29i';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;
