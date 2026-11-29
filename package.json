@@ -1,0 +1,8 @@
+{
+  "name": "rider-map",
+  "private": true,
+  "description": "RiderKaki: free map for riders in Singapore",
+  "dependencies": {
+    "@neondatabase/serverless": "1.0.0"
+  }
+}

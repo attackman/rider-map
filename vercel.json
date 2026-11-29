@@ -1,4 +1,7 @@
 {
+  "regions": [
+    "sin1"
+  ],
   "headers": [
     {
       "source": "/(.*)",
@@ -71,9 +74,6 @@
   "functions": {
     "api/lta.js": {
       "maxDuration": 30
-    },
-    "api/data-export.js": {
-      "maxDuration": 60
     }
   }
 }

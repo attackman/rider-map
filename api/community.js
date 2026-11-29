@@ -7,12 +7,19 @@
 //            { type: 'tipflag',  id }                                flag a tip as wrong or rude
 //            { type: 'feedback', message, contact }                  "Send feedback"
 //            { type: 'event',    event }                             anonymous feature count
-// Stored in the free Supabase database "askgowhere" (SUPABASE_URL + SUPABASE_PUBLISHABLE_KEY in Vercel).
-// The database only allows adding rows: nobody can change or delete them through the app,
-// and feedback and counts can only be read by the owner in the Supabase dashboard.
+// Stored in RiderKaki's free Neon database in Singapore (see _db.js). The app only ever adds rows
+// and reads reports and tips: nothing can be changed or deleted through it, and feedback and
+// counts are only read by the owner in the Neon console.
 // Each visitor is limited (see _security.js) and stored only as a one-way scrambled code.
 
 const { visitorCode, dbLimit, quickLimit, tooMany } = require('./_security');
+const { query } = require('./_db');
+
+const ALLOWED_COLUMNS = {
+  place_reports: ['kind', 'name', 'category', 'note', 'lat', 'lng', 'reporter'],
+  feedback: ['message', 'contact', 'app_version'],
+  usage_events: ['name']
+};
 
 const CATEGORIES = ['Shop', 'Food', 'Office', 'Condo or HDB gate', 'Loading bay', 'Rider waiting area', 'Other'];
 
@@ -31,25 +38,6 @@ function clean(text, max) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max);
-}
-
-async function supabase(path, options = {}) {
-  const base = String(process.env.SUPABASE_URL || '').trim().replace(/\/$/, '');
-  const key = String(process.env.SUPABASE_PUBLISHABLE_KEY || '').trim();
-  if (!base || !key) {
-    throw Object.assign(new Error('Community features are not set up yet.'), { status: 503 });
-  }
-  const headers = Object.assign({ apikey: key, 'Content-Type': 'application/json' }, options.headers || {});
-  if (key.startsWith('eyJ')) headers.Authorization = 'Bearer ' + key; // older-style keys need this too
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-  try {
-    const resp = await fetch(base + '/rest/v1/' + path, Object.assign({}, options, { headers, signal: controller.signal }));
-    if (!resp.ok) throw Object.assign(new Error('Database said no (status ' + resp.status + ')'), { status: 502 });
-    return resp;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 function simple(name) {
@@ -123,13 +111,14 @@ function groupTips(rows) {
 // Each kind is read on its own, so a flood of tips or flags can't push reports out of view
 async function readCommunity(res) {
   const since = new Date(Date.now() - 365 * 24 * 3600 * 1000).toISOString();
-  const read = async (kinds, limit) => {
-    const resp = await supabase('place_reports?select=id,kind,name,category,note,lat,lng,created_at,reporter'
-      + '&kind=in.(' + kinds + ')&created_at=gte.' + since + '&order=created_at.desc&limit=' + limit);
-    return resp.json();
-  };
-  const parts = await Promise.all([read('closed,missing', 3000), read('tip', 3000), read('tipflag', 5000)]);
-  const rows = [].concat(...parts);
+  const read = (kinds, limit) => query(
+    'select id, kind, name, category, note, lat, lng, created_at, reporter from place_reports'
+    + ' where kind = any($1) and created_at >= $2 order by created_at desc limit $3', [kinds, since, limit]);
+  const parts = await Promise.all([read(['closed', 'missing'], 3000), read(['tip'], 3000), read(['tipflag'], 5000)]);
+  // ids come back as text (big numbers); lat/lng as numbers; times as ISO text
+  const rows = [].concat(...parts).map((r) => Object.assign(r, {
+    id: Number(r.id), lat: Number(r.lat), lng: Number(r.lng),
+    created_at: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at }));
   res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300');
   return res.status(200).json({
     closed: group(rows.filter((r) => r.kind === 'closed')).filter((g) => g.count >= CLOSED_NEEDS).map(({ name, lat, lng, count, last }) => ({ name, lat, lng, count, last })),
@@ -212,7 +201,13 @@ async function save(req, res) {
     return res.status(400).json({ error: 'Unknown request' });
   }
 
-  await supabase(table, { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) });
+  // Fixed tables and columns; the values always go in as parameters
+  const cols = Object.keys(row);
+  if (!ALLOWED_COLUMNS[table] || !cols.every((c) => ALLOWED_COLUMNS[table].includes(c))) {
+    return res.status(400).json({ error: 'Unknown request' });
+  }
+  await query('insert into ' + table + ' (' + cols.join(', ') + ') values (' + cols.map((_, i) => '$' + (i + 1)).join(', ') + ')',
+    cols.map((c) => row[c]));
   return res.status(200).json({ ok: true });
 }
 
