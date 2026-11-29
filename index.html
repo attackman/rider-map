@@ -53,7 +53,7 @@
       --me-bg: var(--tint-blue);     --me-text: var(--accent);
       --error: #d70015;
       --shadow: 0 8px 28px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
-      --map-bg: #f2efe9;
+      --map-bg: #f1f3f4;
       --seg-on: #ffffff;
       --edge: rgba(0, 0, 0, 0.04);
       --grabber: rgba(60, 60, 67, 0.3);
@@ -79,7 +79,7 @@
       --start-text: #4fe07a;
       --error: #ff6961;
       --shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
-      --map-bg: #1a1d21;
+      --map-bg: #1f2630;
       --seg-on: #636366;
       --edge: rgba(255, 255, 255, 0.08);
       --grabber: rgba(235, 235, 245, 0.3);
@@ -634,6 +634,55 @@
     :root[data-theme="dark"] .maplibregl-ctrl-group { filter: invert(.9) hue-rotate(180deg); }
     :root[data-theme="dark"] .maplibregl-ctrl-attrib { background: rgba(28,28,30,.8); color: #ccc; }
     :root[data-theme="dark"] .maplibregl-ctrl-attrib a { color: #ccc; }
+
+    /* ================= Google Maps layout, Apple finish =================
+       White pill search bar, chips with icons, round buttons, a pull-up card with a handle. */
+    :root { --search-bg: #ffffff; --chip-bg: #ffffff; --chip-on-bg: #e8f0fe; --chip-on-text: #0b57d0;
+            --lift: 0 1px 3px rgba(60, 64, 67, 0.22), 0 4px 10px rgba(60, 64, 67, 0.12); }
+    :root[data-theme="dark"] { --search-bg: #2c2c2e; --chip-bg: #2c2c2e; --chip-on-bg: rgba(10, 132, 255, 0.28); --chip-on-text: #8ab4f8;
+            --lift: 0 1px 3px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(0, 0, 0, 0.45); }
+    .search-box { background: var(--search-bg); border-radius: 28px; border: 0; box-shadow: var(--lift);
+      padding: 4px 4px 4px 18px; min-height: 56px; box-sizing: border-box; }
+    .search-box::before { width: 20px; height: 20px; opacity: .7; }
+    .search-box input { font-size: 17px; }
+    .search-box .icon-btn { width: 48px; height: 48px; border-radius: 50%; background: transparent; color: var(--accent); }
+    .search-box .icon-btn:active { background: var(--chip); opacity: 1; }
+    #me.on { background: var(--accent); color: #ffffff; }
+    .search-box .install-top { border-radius: 999px; background: var(--accent); color: #ffffff; width: auto; height: 40px; margin: 0 2px; }
+    @media (max-width: 389px) { .search-box .install-top { width: 40px; } }
+    .results { border-radius: 22px; border: 0; background: var(--search-bg); box-shadow: var(--lift); }
+    .install, .alert { border-radius: 20px; border: 0; box-shadow: var(--lift); }
+    .chips { gap: 8px; padding: 2px 12px 8px; }
+    .chip { min-height: 38px; padding: 0 14px; border: 0; background: var(--chip-bg); box-shadow: var(--lift);
+      font-size: 14.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+    .chip svg { width: 18px; height: 18px; flex: none; color: var(--muted); }
+    .chip.cat.on { background: var(--chip-on-bg); color: var(--chip-on-text); }
+    .chip.cat.on svg { color: var(--chip-on-text); }
+    .chip .mark { margin-right: 0; }
+    /* The bottom card: a full-width sheet that rises from the bottom, with a grab handle */
+    .card { left: 0; right: 0; bottom: 0; border-radius: 28px 28px 0 0; border: 0;
+      padding: 8px 18px calc(env(safe-area-inset-bottom, 0px) + 18px); background: var(--search-bg);
+      box-shadow: 0 -2px 10px rgba(60, 64, 67, 0.16), 0 -1px 2px rgba(60, 64, 67, 0.1); }
+    :root[data-theme="dark"] .card { box-shadow: 0 -2px 14px rgba(0, 0, 0, 0.6); }
+    .card::before { content: ''; display: block; width: 36px; height: 5px; border-radius: 3px; background: var(--grabber);
+      margin: 0 auto 10px; }
+    .card.ride { padding: 8px 14px calc(env(safe-area-inset-bottom, 0px) + 12px); border-radius: 28px 28px 0 0; }
+    .card-close { top: 18px; right: 16px; }
+    .card .row button, .sheet-done, .card .btn-share, .install-btn { border-radius: 999px; }
+    .card .row button { min-height: 50px; }
+    .ride-btn, .ride-end { border-radius: 999px; }
+    .ride-btn { width: 54px; }
+    .card .float-btn { border: 0; box-shadow: var(--lift); left: 12px; }
+    .modes { border-radius: 999px; padding: 3px; }
+    .modes button { border-radius: 999px; }
+    .route-opt, .park, .tips { border-radius: 18px; }
+    .sheet-panel { border-radius: 28px 28px 0 0; }
+    .group { border-radius: 16px; }
+    .toast { border-radius: 999px; padding: 10px 20px; }
+    .next { border-radius: 22px; }
+    /* Map controls (compass, credits) as round white buttons */
+    .maplibregl-ctrl-group { border-radius: 50% !important; box-shadow: var(--lift) !important; }
+    .maplibregl-ctrl-group button { width: 48px !important; height: 48px !important; }
   </style>
 </head>
 <body>
@@ -669,64 +718,84 @@
     const START_COLOUR = '#34c759';
     const END_COLOUR = '#ff3b30';
 
-    // One detailed map for both themes. At night it is recoloured like Google Maps' dark mode:
-    // navy-grey land, grey roads that stand out clearly, gold expressways and soft labels.
+    // One detailed map for both themes, recoloured like Google Maps: by day light grey land,
+    // blue-grey roads, cream housing estates, soft green parks and blue water; at night the same
+    // look in navy-grey. Labels stay soft so the app's own pins stand out.
     const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+    const DAY = {
+      land: '#f1f3f4', area: '#eceef1', estate: '#fbf1dc', hospital: '#fbe4e4', school: '#f3eee2', sand: '#f5efdc',
+      park: '#cdecd5', water: '#a8d4f5', waterLine: '#a8d4f5',
+      building: '#e6e8eb', buildingEdge: '#d5d9de',
+      motorway: '#a4b6cc', motorwayCasing: '#8ea3bc', major: '#c0ccdb', majorCasing: '#aebccf',
+      minor: '#ffffff', minorCasing: '#d3d9e1', path: '#b9c2cc', rail: '#c3c8cf', boundary: '#b2b8c0',
+      roadText: '#5f6368', placeText: '#3c4043', areaText: '#5f6368', poiText: '#5f6368', transitText: '#3e6db5',
+      waterText: '#3f7fbf', halo: '#ffffff'
+    };
     const NIGHT = {
-      land: '#242f3e', area: '#283445', park: '#263c3f', water: '#17263c', waterLine: '#1f3b5c',
-      building: '#2f3b4c', buildingEdge: '#263141', casing: '#1b2330', minor: '#3d4759', major: '#505b70',
-      motorway: '#8a7356', path: '#353f4f', rail: '#4a5263', boundary: '#56606e',
-      roadText: '#aab3c0', placeText: '#d59563', areaText: '#bcc3cd', poiText: '#b9a58b', transitText: '#8fb3dc',
+      land: '#1f2630', area: '#232b36', estate: '#28303b', hospital: '#2f2a33', school: '#2a2e35', sand: '#2a2d2f',
+      park: '#21363a', water: '#16253a', waterLine: '#1f3b5c',
+      building: '#2c3644', buildingEdge: '#263141',
+      motorway: '#5a6b84', motorwayCasing: '#1b2330', major: '#4a586e', majorCasing: '#1b2330',
+      minor: '#38424f', minorCasing: '#1b2330', path: '#353f4f', rail: '#4a5263', boundary: '#56606e',
+      roadText: '#aab3c0', placeText: '#d6dbe2', areaText: '#bcc3cd', poiText: '#b9c0ca', transitText: '#8fb3dc',
       waterText: '#7393ba', halo: '#1b2330'
     };
-    function nightPaint(l) {
+    function paintFor(l, P) {
       const id = l.id, src = l['source-layer'] || '';
+      const what = id + ' ' + JSON.stringify(l.filter || '');
+      const major = /motorway|trunk|primary|secondary|tertiary|link/.test(id);
       switch (l.type) {
-        case 'background': return { 'background-color': NIGHT.land };
-        case 'raster': return { 'raster-brightness-max': 0.35, 'raster-saturation': -0.6 };
-        case 'fill-extrusion': return { 'fill-extrusion-color': NIGHT.building };
+        case 'background': return { 'background-color': P.land };
+        case 'raster': return P === NIGHT ? { 'raster-brightness-max': 0.35, 'raster-saturation': -0.6 } : null;
+        case 'fill-extrusion': return { 'fill-extrusion-color': P.building, 'fill-extrusion-opacity': 0.7 };
         case 'fill':
-          if (src === 'water') return { 'fill-color': NIGHT.water };
-          if (src === 'park' || /wood|grass|wetland/.test(id)) return { 'fill-color': NIGHT.park, 'fill-outline-color': NIGHT.park };
-          if (src === 'building') return { 'fill-color': NIGHT.building, 'fill-outline-color': NIGHT.buildingEdge };
+          if (src === 'water') return { 'fill-color': P.water };
+          if (src === 'park' || /wood|grass|wetland|forest|scrub|cemetery/.test(what)) return { 'fill-color': P.park, 'fill-outline-color': P.park };
+          if (src === 'building') return { 'fill-color': P.building, 'fill-outline-color': P.buildingEdge };
           if (src === 'transportation') return null;            // patterned road areas: leave as they are
-          return { 'fill-color': NIGHT.area };
+          if (/residential|suburb|neighbourhood/.test(what)) return { 'fill-color': P.estate };
+          if (/hospital/.test(what)) return { 'fill-color': P.hospital };
+          if (/school|university|college|kindergarten/.test(what)) return { 'fill-color': P.school };
+          if (/sand|beach/.test(what)) return { 'fill-color': P.sand };
+          return { 'fill-color': P.area };
         case 'line':
-          if (src === 'waterway') return { 'line-color': NIGHT.waterLine };
-          if (src === 'park') return { 'line-color': NIGHT.park };
-          if (src === 'boundary') return { 'line-color': NIGHT.boundary };
-          if (src === 'aeroway') return { 'line-color': NIGHT.major };
+          if (src === 'waterway') return { 'line-color': P.waterLine };
+          if (src === 'park') return { 'line-color': P.park };
+          if (src === 'boundary') return { 'line-color': P.boundary };
+          if (src === 'aeroway') return { 'line-color': P.major };
           if (src !== 'transportation') return null;
-          if (/casing/.test(id)) return { 'line-color': NIGHT.casing };
-          if (/rail/.test(id)) return { 'line-color': NIGHT.rail };
-          if (/path|pedestrian/.test(id)) return { 'line-color': NIGHT.path };
-          if (/motorway/.test(id)) return { 'line-color': NIGHT.motorway };
-          if (/trunk|primary|secondary|tertiary|link/.test(id)) return { 'line-color': NIGHT.major };
-          return { 'line-color': NIGHT.minor };
+          if (/rail|transit/.test(id)) return { 'line-color': P.rail };
+          if (/path|pedestrian|track|steps|cycleway/.test(id)) return { 'line-color': P.path };
+          if (/casing/.test(id)) return { 'line-color': /motorway/.test(id) ? P.motorwayCasing : major ? P.majorCasing : P.minorCasing };
+          if (/motorway/.test(id)) return { 'line-color': P.motorway };
+          if (major) return { 'line-color': P.major };
+          return { 'line-color': P.minor };
         case 'symbol': {
-          let colour = NIGHT.areaText;
-          if (src === 'transportation_name') colour = NIGHT.roadText;
-          else if (src === 'water_name' || src === 'waterway') colour = NIGHT.waterText;
-          else if (id === 'poi_transit') colour = NIGHT.transitText;
-          else if (src === 'poi' || src === 'aerodrome_label') colour = NIGHT.poiText;
-          else if (src === 'place' && /city|town|village|country|state/.test(id)) colour = NIGHT.placeText;
-          const p = { 'text-color': colour, 'text-halo-color': NIGHT.halo };
-          if (!(l.paint && l.paint['text-halo-width'])) p['text-halo-width'] = 1;
+          let colour = P.areaText;
+          if (src === 'transportation_name') colour = P.roadText;
+          else if (src === 'water_name' || src === 'waterway') colour = P.waterText;
+          else if (id === 'poi_transit') colour = P.transitText;
+          else if (src === 'poi' || src === 'aerodrome_label') colour = P.poiText;
+          else if (src === 'place') colour = P.placeText;
+          const p = { 'text-color': colour, 'text-halo-color': P.halo };
+          if (!(l.paint && l.paint['text-halo-width'])) p['text-halo-width'] = 1.2;
           return p;
         }
       }
       return null;
     }
-    function nightStyle(style) {
+    function recolour(style, P) {
       for (const l of (style && style.layers) || []) {
-        const p = nightPaint(l);
-        if (p) l.paint = Object.assign({}, l.paint, p);
+        try {
+          const p = paintFor(l, P);
+          if (p) l.paint = Object.assign({}, l.paint, p);
+        } catch (e) { /* leave this layer as the map style drew it */ }
       }
       return style;
     }
     // Always a full reload (both themes use the same address), so the app's own layers are redrawn
     function styleOptions(t) {
-      return t === 'dark' ? { diff: false, transformStyle: (previous, next) => nightStyle(next) } : { diff: false };
+      return { diff: false, transformStyle: (previous, next) => recolour(next, t === 'dark' ? NIGHT : DAY) };
     }
 
     // Route colours, brighter versions for the dark map
@@ -780,13 +849,13 @@
     // ---------- map ----------
     const map = new maplibregl.Map({
       container: 'map',
-      style: theme === 'dark' ? undefined : MAP_STYLE,   // dark: recoloured just below
+      style: undefined,                                  // loaded and recoloured just below
       center: [103.8198, 1.3521],
       zoom: 11.2,
       maxBounds: [[103.55, 1.12], [104.15, 1.50]],
       attributionControl: false
     });
-    if (theme === 'dark') map.setStyle(MAP_STYLE, styleOptions('dark'));
+    map.setStyle(MAP_STYLE, styleOptions(theme));
     map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: false }), 'bottom-right'); // compass: tap to face north
 
     // Map credits (required by the OpenStreetMap licence): shown at first, then folded into
@@ -835,6 +904,21 @@
       'mall', '#e0457b', 'food', '#f08c1a', 'shop', '#7b61ff', 'service', '#14a38b', '#8a94a6'];
     const KIND_TEXT = ['match', KIND,
       'mall', '#a8204f', 'food', '#a65800', 'shop', '#4a2fc4', 'service', '#0b6e5d', '#4b5466'];
+    // Which pin each place gets (see PIN below)
+    const HAS = (list) => ['any', ['in', CLS, ['literal', list]], ['in', SUB, ['literal', list]]];
+    const PIN_KIND = ['case',
+      ['in', SUB, ['literal', MALLS]], 'mall',
+      HAS(['cafe', 'bubble_tea', 'bakery', 'ice_cream', 'confectionery']), 'cafe',
+      HAS(FOOD), 'food',
+      HAS(['supermarket', 'convenience', 'grocery']), 'grocery',
+      HAS(SHOPS), 'shop',
+      HAS(['pharmacy', 'chemist', 'clinic', 'doctors', 'dentist', 'hospital']), 'health',
+      HAS(['fuel']), 'fuel',
+      HAS(['bank', 'atm', 'money_transfer']), 'money',
+      HAS(SERVICES), 'service',
+      HAS(['school', 'college', 'university', 'kindergarten']), 'school',
+      'other'];
+    const PIN_ICON = ['concat', 'rk-', PIN_KIND];
 
     const POI_NAMES = {
       mall: 'Shopping centre', department_store: 'Department store', marketplace: 'Market',
@@ -850,6 +934,126 @@
       const words = String(props.subclass || props.class || 'place').replace(/_/g, ' ');
       return words.charAt(0).toUpperCase() + words.slice(1);
     }
+
+    // ---------- map pins: round coloured pins with a white icon, like Google Maps ----------
+    // Drawn here on a canvas (our own simple icons), added to the map as images after each style load.
+    const PIN = {
+      food:    { colour: '#f2822c', text: '#b85a12', glyph: 'food' },
+      cafe:    { colour: '#f2822c', text: '#b85a12', glyph: 'cup' },
+      mall:    { colour: '#3f7ee8', text: '#2559b8', glyph: 'bag', big: true },
+      shop:    { colour: '#3f7ee8', text: '#2559b8', glyph: 'bag' },
+      grocery: { colour: '#3f7ee8', text: '#2559b8', glyph: 'cart' },
+      health:  { colour: '#e5534b', text: '#b3261e', glyph: 'cross' },
+      fuel:    { colour: '#4c6d93', text: '#3d5674', glyph: 'fuel' },
+      money:   { colour: '#4c6d93', text: '#3d5674', glyph: 'money' },
+      service: { colour: '#5f7b99', text: '#4b5f78', glyph: 'dot' },
+      school:  { colour: '#7c8a9a', text: '#5f6368', glyph: 'cap' },
+      other:   { colour: '#8f98a5', text: '#5f6368', glyph: 'dot' }
+    };
+    function drawGlyph(ctx, glyph, u) {
+      // u: one unit; the glyph fits in -1..1 around the centre
+      const P = (x, y) => [x * u, y * u];
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#ffffff';
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 0.22 * u;
+      const line = (...pts) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(...P(x, y)) : ctx.moveTo(...P(x, y)))); ctx.stroke(); };
+      const poly = (...pts) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(...P(x, y)) : ctx.moveTo(...P(x, y)))); ctx.closePath(); ctx.fill(); };
+      switch (glyph) {
+        case 'food':
+          line([-0.42, -0.8], [-0.42, 0.85]);
+          line([-0.7, -0.8], [-0.7, -0.3], [-0.14, -0.3], [-0.14, -0.8]);
+          line([0.42, 0.85], [0.42, -0.8]);
+          poly([0.42, -0.85], [0.72, -0.35], [0.72, 0.0], [0.42, 0.05]);
+          break;
+        case 'cup':
+          poly([-0.7, -0.45], [0.45, -0.45], [0.32, 0.55], [-0.57, 0.55]);
+          ctx.beginPath(); ctx.arc(...P(0.5, -0.05), 0.28 * u, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+          line([-0.75, 0.8], [0.5, 0.8]);
+          break;
+        case 'bag':
+          poly([-0.68, -0.32], [0.68, -0.32], [0.78, 0.82], [-0.78, 0.82]);
+          ctx.beginPath(); ctx.arc(...P(0, -0.32), 0.38 * u, Math.PI, 0); ctx.stroke();
+          break;
+        case 'cart':
+          line([-0.95, -0.75], [-0.68, -0.75], [-0.42, 0.3], [0.6, 0.3]);
+          poly([-0.6, -0.5], [0.85, -0.5], [0.62, 0.15], [-0.45, 0.15]);
+          ctx.beginPath(); ctx.arc(...P(-0.32, 0.65), 0.17 * u, 0, 7); ctx.fill();
+          ctx.beginPath(); ctx.arc(...P(0.5, 0.65), 0.17 * u, 0, 7); ctx.fill();
+          break;
+        case 'cross':
+          ctx.fillRect(...P(-0.22, -0.78), 0.44 * u, 1.56 * u);
+          ctx.fillRect(...P(-0.78, -0.22), 1.56 * u, 0.44 * u);
+          break;
+        case 'fuel':
+          poly([-0.7, -0.8], [0.25, -0.8], [0.25, 0.85], [-0.7, 0.85]);
+          line([0.25, -0.35], [0.62, -0.1], [0.62, 0.5], [0.45, 0.62]);
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.fillRect(...P(-0.52, -0.6), 0.6 * u, 0.42 * u);
+          ctx.globalCompositeOperation = 'source-over';
+          break;
+        case 'money':
+          ctx.font = '700 ' + (1.75 * u) + 'px -apple-system, system-ui, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('$', 0, 0.08 * u);
+          break;
+        case 'cap':
+          poly([0, -0.65], [0.95, -0.18], [0, 0.28], [-0.95, -0.18]);
+          poly([-0.52, 0.0], [0.52, 0.0], [0.52, 0.48], [0, 0.72], [-0.52, 0.48]);
+          break;
+        case 'bus':
+          ctx.beginPath(); ctx.roundRect(...P(-0.68, -0.85), 1.36 * u, 1.5 * u, 0.28 * u); ctx.fill();
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.fillRect(...P(-0.5, -0.6), 1.0 * u, 0.62 * u);
+          ctx.beginPath(); ctx.arc(...P(-0.36, 0.38), 0.13 * u, 0, 7); ctx.fill();
+          ctx.beginPath(); ctx.arc(...P(0.36, 0.38), 0.13 * u, 0, 7); ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillRect(...P(-0.6, 0.62), 0.3 * u, 0.3 * u);
+          ctx.fillRect(...P(0.3, 0.62), 0.3 * u, 0.3 * u);
+          break;
+        default:
+          ctx.beginPath(); ctx.arc(0, 0, 0.36 * u, 0, 7); ctx.fill();
+      }
+    }
+    // A round pin (or a rounded-square sign for bus stops) as map image data, drawn at 2x for sharpness
+    function pinImage(colour, glyph, cssSize, square) {
+      const scale = 2, size = Math.round(cssSize * scale), pad = 3 * scale, full = size + pad * 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = full;
+      const ctx = canvas.getContext('2d');
+      ctx.translate(full / 2, full / 2);
+      const r = size / 2;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.28)'; ctx.shadowBlur = 2.5 * scale; ctx.shadowOffsetY = 0.8 * scale;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      if (square) ctx.roundRect(-r, -r, size, size, r * 0.34); else ctx.arc(0, 0, r, 0, 7);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      const ring = 1.6 * scale;
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      if (square) ctx.roundRect(-r + ring, -r + ring, size - ring * 2, size - ring * 2, (r - ring) * 0.34); else ctx.arc(0, 0, r - ring, 0, 7);
+      ctx.fill();
+      drawGlyph(ctx, glyph, (r - ring) * 0.58);
+      return { image: ctx.getImageData(0, 0, full, full), pixelRatio: scale };
+    }
+    if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+      CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {   // older phones
+        this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r);
+        this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath();
+      };
+    }
+    function addPinImages() {
+      const add = (name, colour, glyph, size, square) => {
+        if (map.hasImage(name)) return;
+        try {
+          const { image, pixelRatio } = pinImage(colour, glyph, size, square);
+          map.addImage(name, image, { pixelRatio });
+        } catch (e) { /* this phone can't draw it: the map shows names only */ }
+      };
+      for (const [kind, p] of Object.entries(PIN)) add('rk-' + kind, p.colour, p.glyph, p.big ? 26 : 22);
+      add('rk-bus', '#5b7aa6', 'bus', 19, true);
+      add('rk-bus-int', '#3e5f8f', 'bus', 25, true);
+    }
+    map.on('styleimagemissing', () => { try { addPinImages(); } catch (e) { /* ignore */ } });
 
     // HDB block and house numbers on buildings when zoomed in, like Google Maps (the map style
     // doesn't draw them, but its tiles have them: OpenStreetMap addresses)
@@ -878,34 +1082,40 @@
           map.setLayoutProperty(layer.id, 'visibility', 'none');
         }
       }
+      addPinImages();
+      const dark = theme === 'dark';
+      const textColour = ['match', PIN_KIND, ...Object.entries(PIN).flatMap(([k, p]) => [k, dark ? '#e8eaed' : p.text]), '#5f6368'];
       for (const g of POI_GROUPS) {
         const filter = ['all', POI_BASE, ['in', KIND, ['literal', g.kinds]]];
+        const full = g.id === 'mall' ? 1 : g.id === 'biz' ? 0.9 : 0.75;
         map.addLayer({
-          id: 'poi-' + g.id + '-dot', type: 'circle', source: 'openmaptiles', 'source-layer': 'poi',
+          id: 'poi-' + g.id + '-dot', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi',
           minzoom: g.dotZoom, filter,
-          paint: {
-            'circle-radius': g.radius,
-            'circle-color': KIND_COLOURS,
-            'circle-stroke-width': 1.5,
-            'circle-stroke-color': theme === 'dark' ? '#1c1c1e' : '#ffffff'
+          layout: {
+            'icon-image': PIN_ICON,
+            'icon-size': ['interpolate', ['linear'], ['zoom'], g.dotZoom, full * 0.6, g.dotZoom + 2, full],
+            'icon-allow-overlap': false, 'icon-padding': 1,
+            'symbol-sort-key': ['coalesce', ['get', 'rank'], 99]
           }
         });
+        // Names beside the pins, in the pin's colour, like Google Maps
         map.addLayer({
           id: 'poi-' + g.id + '-name', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi',
           minzoom: g.nameZoom, filter,
           layout: {
             'text-field': POI_NAME,
             'text-font': ['Noto Sans Regular'],
-            'text-size': g.id === 'mall' ? 13 : 12,
-            'text-anchor': 'top',
-            'text-offset': [0, 0.8],
+            'text-size': g.id === 'mall' ? 13.5 : 12.5,
+            'text-variable-anchor': ['left', 'right', 'top', 'bottom'],
+            'text-radial-offset': g.id === 'mall' ? 1.25 : 1.05,
+            'text-justify': 'auto',
             'text-max-width': 8,
             'symbol-sort-key': ['coalesce', ['get', 'rank'], 99]
           },
           paint: {
-            'text-color': KIND_TEXT,
-            'text-halo-color': '#ffffff',
-            'text-halo-width': 1.4
+            'text-color': textColour,
+            'text-halo-color': dark ? NIGHT.halo : '#ffffff',
+            'text-halo-width': 1.5
           }
         });
       }
@@ -1059,7 +1269,7 @@
       floods: ['ov-floods-ring', 'ov-floods-dot', 'ov-floods-mark', 'ov-floods-name'],
       moto: ['ov-moto-dot', 'ov-moto-num'],
       cars: ['ov-cars-dot', 'ov-cars-num'],
-      bus: ['ov-bus-int-dot', 'ov-bus-dot', 'ov-bus-int-letter', 'ov-bus-letter', 'ov-bus-int-name', 'ov-bus-name']
+      bus: ['ov-bus-int-dot', 'ov-bus-dot', 'ov-bus-int-name', 'ov-bus-name']
     };
     const OVERLAY_TAP = ['ov-pathprob-dot', 'ov-floods-dot', 'ov-cameras-dot', 'ov-bikepoi-dot', 'ov-bikepark-dot', 'ov-community-dot', 'ov-incidents-dot', 'ov-moto-dot', 'ov-cars-dot', 'ov-bus-int-dot', 'ov-bus-dot', 'ov-osm-parking', 'ov-amen-dot', 'ov-raining-dot', 'ov-rain-area'];
     const RAIN_COLOUR = ['case', ['in', 'Thunder', ['get', 'forecast']], '#af52de',
@@ -1159,30 +1369,26 @@
                   'text-allow-overlap': true, 'text-ignore-placement': true },
         paint: { 'text-color': '#ffffff' } });
 
-      // Bus stops: a teal dot with a B and the 5-digit stop code under it once zoomed in;
-      // interchanges bigger and from further out. Separate layers for interchanges and ordinary
-      // stops, because MapLibre only allows zoom at the top of a style rule (never inside a case).
+      // Bus stops: a small blue-grey bus sign, like Google Maps, with the 5-digit stop code under it
+      // once zoomed in; interchanges bigger and from further out. Separate layers for interchanges
+      // and ordinary stops, because MapLibre only allows zoom at the top of a style rule.
       // Drawn under the parking numbers so free lots stay readable.
       const INT = ['==', ['get', 'int'], 1], NOT_INT = ['!=', ['get', 'int'], 1];
       const NAME_CODE = ['concat', ['get', 'name'], '\n', ['get', 'code']];
-      const busDot = (id, filter, minzoom, radius) => map.addLayer({ id, type: 'circle', source: 'ov-bus', minzoom, filter,
-        paint: { 'circle-radius': radius, 'circle-color': '#00897b', 'circle-stroke-width': 1.8, 'circle-stroke-color': edge } });
-      const busLetter = (id, filter, minzoom, size) => map.addLayer({ id, type: 'symbol', source: 'ov-bus', minzoom, filter,
-        layout: { 'text-field': 'B', 'text-font': font, 'text-size': size, 'text-allow-overlap': true, 'text-ignore-placement': true },
-        paint: { 'text-color': '#ffffff' } });
-      busDot('ov-bus-int-dot', INT, 12, ['interpolate', ['linear'], ['zoom'], 12, 7, 16, 12]);
-      busDot('ov-bus-dot', NOT_INT, 15, ['interpolate', ['linear'], ['zoom'], 15, 6, 18, 9]);
-      busLetter('ov-bus-int-letter', INT, 12, 12);
-      busLetter('ov-bus-letter', NOT_INT, 16, 10);
+      addPinImages();
+      const busSign = (id, filter, minzoom, icon, size) => map.addLayer({ id, type: 'symbol', source: 'ov-bus', minzoom, filter,
+        layout: { 'icon-image': icon, 'icon-size': size, 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+      busSign('ov-bus-int-dot', INT, 12, 'rk-bus-int', ['interpolate', ['linear'], ['zoom'], 12, 0.7, 16, 1]);
+      busSign('ov-bus-dot', NOT_INT, 15, 'rk-bus', ['interpolate', ['linear'], ['zoom'], 15, 0.75, 18, 1.1]);
       // Interchanges: name and code from zoom 13. Stops: the code from 16, name and code from 17.
       map.addLayer({ id: 'ov-bus-int-name', type: 'symbol', source: 'ov-bus', minzoom: 13, filter: INT,
         layout: { 'text-field': NAME_CODE, 'text-font': font, 'text-size': 12.5, 'text-anchor': 'top',
                   'text-offset': [0, 1.1], 'text-max-width': 9, 'text-optional': true },
-        paint: labelPaint });
+        paint: Object.assign({}, labelPaint, { 'text-color': theme === 'dark' ? '#8fb3dc' : '#3e5f8f' }) });
       map.addLayer({ id: 'ov-bus-name', type: 'symbol', source: 'ov-bus', minzoom: 16, filter: NOT_INT,
         layout: { 'text-field': ['step', ['zoom'], ['get', 'code'], 17, NAME_CODE], 'text-font': font, 'text-size': 11.5,
                   'text-anchor': 'top', 'text-offset': [0, 0.9], 'text-max-width': 8, 'text-optional': true },
-        paint: labelPaint });
+        paint: Object.assign({}, labelPaint, { 'text-color': theme === 'dark' ? '#8fb3dc' : '#3e5f8f' }) });
 
       // Parking: a numbered dot per car park (motorcycles on the left, cars on the right)
       for (const [src, colour, shift] of [['ov-moto', '#248a3d', -12], ['ov-cars', '#5856d6', 12]]) {
@@ -1571,6 +1777,7 @@
       if (on) track('layer_' + id);
       applyOverlayVisibility();
       refreshLayersSheet();
+      try { renderChips(); } catch (e) { /* chips not ready yet */ }
     }
 
     function setRideSetting(key) {
@@ -2011,16 +2218,55 @@
     }
 
     let chipsKey = '';
+    // Quick switches for the layers riders use most, like Google Maps' "Restaurants · Petrol" chips
+    const CHIP_ICON = {
+      parking: '<path d="M9.5 17V7h3.2a3 3 0 0 1 0 6H9.5"/><rect x="3.5" y="3.5" width="17" height="17" rx="4"/>',
+      bus: '<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 21v-3M16 21v-3"/>',
+      toilet: '<circle cx="7.5" cy="5" r="1.6"/><circle cx="16.5" cy="5" r="1.6"/><path d="M5.5 21v-6H4.5l1.5-6h3l1.5 6h-1v6M15 21v-6h-1v-6h5v6h-1v6M12 3v18"/>',
+      water: '<path d="M12 3.5s6 6.3 6 10.7a6 6 0 0 1-12 0C6 9.8 12 3.5 12 3.5z"/>',
+      rain: '<path d="M7 14.5a4 4 0 0 1 .6-8 5.5 5.5 0 0 1 10.4 1.6A3.4 3.4 0 0 1 17.5 14.5H7z"/><path d="M8 18l-1 2.5M12 18l-1 2.5M16 18l-1 2.5"/>',
+      traffic: '<rect x="8" y="2.5" width="8" height="19" rx="3"/><circle cx="12" cy="7" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="17" r="1.4"/>'
+    };
+    function categoryChips() {
+      const parking = isBike() ? 'bikepark' : mode === 'drive' ? 'cars' : 'moto';
+      return [
+        { icon: 'parking', label: isBike() ? 'Bike parking' : 'Parking', layer: parking, zoom: isBike() ? 15 : 0 },
+        { icon: 'bus', label: 'Bus stops', layer: 'bus', zoom: 15.5 },
+        { icon: 'toilet', label: 'Toilets', layer: 'toilet', zoom: 15.5 },
+        { icon: 'rain', label: 'Rain', layer: 'rain', zoom: 0 },
+        { icon: 'traffic', label: 'Traffic', layer: 'traffic', zoom: 0 },
+        { icon: 'water', label: 'Water', layer: 'water', zoom: 15.5 }
+      ];
+    }
     function renderChips() {
       const items = [...savedPlaces.map((p) => [p, '★']),
                      ...recentPlaces.filter((r) => !isSaved(r)).map((p) => [p, '🕘'])].slice(0, 6);
-      const show = !riding && card.hidden && items.length > 0;
+      const show = !riding && card.hidden;
       chipsBox.hidden = !show;
       if (!show) return;
-      const key = items.map(([p, m]) => m + p.name + p.lat + p.lng).join('|');
+      const cats = categoryChips();
+      const key = cats.map((c) => c.layer + (shownLayers[c.layer] ? 1 : 0)).join(',') + '|'
+        + items.map(([p, m]) => m + p.name + p.lat + p.lng).join('|');
       if (key === chipsKey) return;
       chipsKey = key;
       chipsBox.innerHTML = '';
+      // Saved and recent places first (one tap to go there), then the layer switches
+      const catChips = [];
+      for (const c of cats) {
+        const on = !!shownLayers[c.layer];
+        const chip = el('button', 'chip cat' + (on ? ' on' : ''));
+        chip.type = 'button';
+        chip.setAttribute('aria-pressed', String(on));
+        chip.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+          + CHIP_ICON[c.icon] + '</svg>';   // fixed icons, no user text
+        chip.append(document.createTextNode(c.label));
+        chip.addEventListener('click', () => {
+          setLayer(c.layer, !on);
+          if (!on && c.zoom && map.getZoom() < c.zoom) map.easeTo({ zoom: c.zoom + 0.3 });
+          track('chip_' + c.layer);
+        });
+        catChips.push(chip);
+      }
       for (const [p, mark] of items) {
         const chip = el('button', 'chip');
         chip.type = 'button';
@@ -2059,6 +2305,7 @@
         });
         chipsBox.append(chip);
       }
+      chipsBox.append(...catChips);
     }
 
     // ---------- search ----------
@@ -4381,7 +4628,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.11.29e';
+    const APP_VERSION = '2026.11.29f';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;
