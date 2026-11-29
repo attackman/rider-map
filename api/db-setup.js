@@ -1,9 +1,6 @@
-// TEMPORARY, preview only (behind Vercel's login): sets up RiderKaki's Neon database once and
-// copies in the old public data (reports, tips, counts) from data/db-move.json. It never
-// overwrites: a table that already has rows is left alone. Removed straight after the move.
+// TEMPORARY, preview only (behind Vercel's login): checks RiderKaki's Neon database after the
+// move and runs a self-test through the real community API. Removed before going live.
 
-const fs = require('fs');
-const path = require('path');
 
 module.exports = async (req, res) => {
   if (process.env.VERCEL_ENV !== 'preview') return res.status(404).json({ error: 'Not found' });
@@ -19,30 +16,25 @@ module.exports = async (req, res) => {
       const ver = await sql.query('select version() as v, current_setting(\'TimeZone\') as tz');
       return res.status(200).json({ tables: counts, functions: fns.map((f) => f.proname), version: ver[0].v.slice(0, 40) });
     }
-    if (step === 'move') {
-      const plan = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'db-move.json'), 'utf8'));
-      const done = [];
-      // Schema first (each statement is safe to run twice), then the rows, oldest first
-      for (const s of plan.schema) { await sql.query(s); done.push(s.split('\n')[0].slice(0, 70)); }
-      const copied = {};
-      for (const [table, rows] of Object.entries(plan.data)) {
-        const n = Number((await sql.query('select count(*)::int as n from ' + table))[0].n);
-        if (n > 0) { copied[table] = 'skipped (already has ' + n + ' rows)'; continue; }
-        let count = 0;
-        for (let i = 0; i < rows.length; i += 200) {
-          const chunk = rows.slice(i, i + 200);
-          const cols = Object.keys(chunk[0]);
-          const params = [], values = [];
-          for (const r of chunk) {
-            values.push('(' + cols.map((c) => { params.push(r[c]); return '$' + params.length; }).join(', ') + ')');
-          }
-          await sql.query('insert into ' + table + ' (' + cols.join(', ') + ') overriding system value values ' + values.join(', '), params);
-          count += chunk.length;
-        }
-        copied[table] = count;
-      }
-      for (const s of plan.after || []) await sql.query(s);
-      return res.status(200).json({ schema: done.length, copied });
+    if (step === 'selftest') {
+      // Sends a test tip and a test count through the real community API, reads them back, then removes them
+      const community = require('./community.js');
+      const call = (method, body) => new Promise((resolve) => {
+        const r = { code: 0, setHeader() {}, status(c) { r.code = c; return r; }, json(b) { resolve({ code: r.code, body: b }); return r; } };
+        community({ method, body, headers: { 'x-forwarded-for': '203.0.113.7' } }, r);
+      });
+      const out = {};
+      out.tip = await call('POST', { type: 'tip', name: 'RiderKaki self-test', note: 'Test tip, removed straight away', lat: 1.3, lng: 103.8 });
+      out.event = await call('POST', { type: 'event', event: 'db_selftest' });
+      const read = await call('GET');
+      out.readBack = read.code === 200 && read.body.tips.some((p) => p.name === 'RiderKaki self-test');
+      out.rateHits = Number((await sql.query("select count(*)::int as n from rate_hits where key like '%:' || $1", [require('./_security').visitorCode({ headers: { 'x-forwarded-for': '203.0.113.7' } })]))[0].n);
+      out.removed = {
+        tips: (await sql.query("delete from place_reports where name = 'RiderKaki self-test' returning id")).length,
+        events: (await sql.query("delete from usage_events where name = 'db_selftest' returning id")).length,
+        hits: (await sql.query("delete from rate_hits where key like '%:' || $1 returning id", [require('./_security').visitorCode({ headers: { 'x-forwarded-for': '203.0.113.7' } })])).length
+      };
+      return res.status(200).json(out);
     }
     return res.status(400).json({ error: 'Unknown step' });
   } catch (e) {
