@@ -303,6 +303,22 @@
     .speed-limit { width: 52px; height: 52px; box-sizing: border-box; border-radius: 50%; background: #ffffff;
       border: 5px solid #e3191e; color: #111111; display: flex; align-items: center; justify-content: center;
       font-size: 21px; font-weight: 700; letter-spacing: -0.03em; box-shadow: var(--shadow); }
+    /* Bicycles: "push your bike" sign in place of a speed limit, and the note under the turn banner */
+    .speed-push { height: 52px; box-sizing: border-box; padding: 0 10px; border-radius: 12px; background: #0a5ad6;
+      color: #ffffff; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05;
+      font-size: 12px; font-weight: 700; box-shadow: var(--shadow); }
+    .speed-push b { font-size: 20px; }
+    .bike-note { margin: 6px 0 0; padding: 9px 12px; border-radius: 14px; background: var(--panel); color: var(--text);
+      box-shadow: var(--shadow); font-size: 14px; line-height: 1.3; display: flex; gap: 8px; align-items: center; }
+    .bike-note b { font-weight: 700; }
+    .bike-note.warn { background: #fff4d6; color: #5c3b00; }
+    :root[data-theme="dark"] .bike-note.warn { background: #3d2e0a; color: #ffe2a3; }
+    .trip-facts { font-size: 13px; color: var(--muted); margin: 6px 2px 0; line-height: 1.45; }
+    .link-btn { background: none; border: 0; padding: 6px 2px; color: var(--accent, #007aff); font: inherit; font-size: 14px;
+      font-weight: 600; cursor: pointer; text-align: left; }
+    .rules p b { font-weight: 700; }
+    .path-kinds { grid-template-columns: 1fr 1fr !important; margin: 4px 0 12px; }
+    .path-kinds button { text-align: left; }
     .icon-btn[hidden] { display: none; }
 
     /* ---------- layers and alerts sheet: an iOS bottom sheet with grouped lists ---------- */
@@ -427,7 +443,9 @@
     .card.ride { padding: 12px; border-radius: 22px; }
     .ride-bar { display: flex; align-items: center; gap: 8px; }
     .ride-info { flex: 1; min-width: 0; padding-left: 4px; }
-    .ride-left { font-size: 24px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; white-space: nowrap; }
+    .ride-left { font-size: 24px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; }
+    @media (max-width: 420px) { .ride-left { font-size: 21px; } }
     .ride-info .sub { margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ride-btn {
       flex: none; width: 52px; height: 54px; border: 0; border-radius: 14px;
@@ -884,8 +902,10 @@
     const LAYER_LIST = [
       { id: 'rain',      label: 'Rain',               hint: 'Rain forecast for the next 2 hours, and where it is raining now', colour: '#007aff' },
       { id: 'incidents', label: 'Traffic incidents',  hint: 'Accidents, breakdowns and road works (LTA)', colour: '#ff3b30' },
-      { id: 'cyclepaths', label: 'Cycling paths',     hint: 'LTA cycling paths (pink) and park connectors (green). Dotted: park paths open to bikes', colour: '#e0218a' },
+      { id: 'cyclepaths', label: 'Cycling paths',     hint: 'LTA cycling paths (pink) and park connectors (green). Green dots: park paths open to bikes. Grey dots: walkers only, push your bike', colour: '#e0218a' },
       { id: 'bikepark',  label: 'Bicycle parking',    hint: 'LTA bicycle racks where you are looking: sheltered or open, and how many lots', colour: '#8e44ad' },
+      { id: 'pathprob',  label: 'Path problems',      hint: 'Blocked paths, works, tree roots and floods reported by riders. Gone after 7 days unless someone sees them again', colour: '#d70015' },
+      { id: 'bikeshops', label: 'Bike shops and repair', hint: 'Bicycle shops, and free repair stations with a pump and tools (OpenStreetMap). For water, turn on Drinking water', colour: '#ff6b00' },
       { id: 'traffic',   label: 'Live traffic',       hint: 'Expressways and main roads: green moving, orange slow, red jammed. Every 5 min (LTA)', colour: '#ff9500' },
       { id: 'cameras',   label: 'Traffic cameras',    hint: 'Live photos of the Causeway, Second Link and Sentosa Gateway (LTA)', colour: '#3a3a3c' },
       { id: 'floods',    label: 'Floods',             hint: 'Flash floods reported by PUB right now', colour: '#0040dd' },
@@ -897,11 +917,12 @@
       { id: 'shelter',   label: 'Shelters',           hint: 'Bus stop and other shelters, to wait out the rain', colour: '#8e8e93' }
     ];
     const FEED_FOR = { rain: 'weather', incidents: 'incidents', moto: 'carparks', cars: 'carparks', bus: 'busstops',
-                       traffic: 'traffic', cameras: 'cameras', floods: 'floods', cyclepaths: 'cyclepaths',
+                       traffic: 'traffic', cameras: 'cameras', floods: 'floods', cyclepaths: 'cyclepaths', bikeshops: 'bikepoi', pathprob: null,
                        toilet: null, water: null, shelter: null };   // these come straight from the map tiles
     // Map layer types for toilets, drinking water and shelters inside the map tiles (OpenStreetMap)
     const AMENITY_TYPE = { toilet: 'toilets', water: 'drinking_water', shelter: 'shelter' };
     const shownLayers = Object.assign({}, loadJson('layers', {}));
+    let shownLoop = null;      // the park connector loop picked from "Park connector loops", drawn bold
     const alertSettings = Object.assign({ rain: true, heat: true, flood: true }, loadJson('alertSettings', {}));
 
     // Live data, fetched only when a layer or alert needs it, and refreshed when it gets old
@@ -913,7 +934,8 @@
       traffic:   { url: '/api/lta?kind=traffic',    maxAge: 4 * 60 * 1000 },         // LTA updates every 5 min
       cameras:   { url: '/api/lta?kind=cameras',    maxAge: 2 * 60 * 1000 },         // photo links last 5 min
       floods:    { url: '/api/lta?kind=floods',     maxAge: 3 * 60 * 1000 },
-      cyclepaths: { url: '/cycling-paths.json',     maxAge: 7 * 24 * 60 * 60 * 1000 }   // LTA + NParks map data
+      cyclepaths: { url: '/cycling-paths.json',     maxAge: 7 * 24 * 60 * 60 * 1000 },  // LTA + NParks map data
+      bikepoi:   { url: '/bike-poi.json',           maxAge: 7 * 24 * 60 * 60 * 1000 }   // bike shops and repair stations (OpenStreetMap)
     };
     for (const f of Object.values(feeds)) Object.assign(f, { data: null, at: 0, error: null, loading: null });
 
@@ -943,7 +965,7 @@
 
     const pointFeature = (lng, lat, props) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: props });
     const collection = (features) => ({ type: 'FeatureCollection', features });
-    const OVERLAY_SOURCES = ['ov-cyclepaths', 'ov-bikepark', 'ov-traffic', 'ov-rain', 'ov-raining', 'ov-incidents', 'ov-moto', 'ov-cars', 'ov-bus', 'ov-community',
+    const OVERLAY_SOURCES = ['ov-cyclepaths', 'ov-loop', 'ov-bikepoi', 'ov-pathprob', 'ov-bikepark', 'ov-traffic', 'ov-rain', 'ov-raining', 'ov-incidents', 'ov-moto', 'ov-cars', 'ov-bus', 'ov-community',
                              'ov-cameras', 'ov-floods'];
 
     function overlayData(id) {
@@ -968,7 +990,21 @@
           return collection([
             ...(d.n || []).map((l) => line(l.slice(1), { kind: l[0] ? 'p' : 'k' })),
             ...(d.p || []).map((l) => line(l.slice(1), { kind: 'p', loop: (d.loops || [])[l[0]] || '' })),
-            ...(d.c || []).map((l) => line(l, { kind: 'c' }))]);
+            ...(d.c || []).map((l) => line(l, { kind: 'c' })),
+            ...(d.w || []).map((l) => line(l, { kind: 'w' }))]);
+        }
+        case 'ov-loop': {
+          const d = feeds.cyclepaths.data;
+          if (!d || shownLoop == null) return collection([]);
+          return collection((d.p || []).filter((l) => l[0] === shownLoop)
+            .map((l) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: l.slice(1) }, properties: {} })));
+        }
+        case 'ov-pathprob': return collection((community.paths || []).map((x) => pointFeature(x.lng, x.lat,
+          { t: 'pathprob', id: x.id, kind: x.kind })));
+        case 'ov-bikepoi': {
+          const d = feeds.bikepoi.data;
+          return collection(d && Array.isArray(d.items) ? d.items.map((b) => pointFeature(b.lng, b.lat,
+            { t: 'bikepoi', kind: b.kind, name: b.name || '', hours: b.hours || '', phone: b.phone || '', repair: b.repair || '', pump: b.pump || '', tools: b.tools || '' })) : []);
         }
         case 'ov-bikepark': return collection([...bikeRacks.values()].map((r) =>
           pointFeature(r.lng, r.lat, { t: 'bikepark', name: r.name, lots: r.lots || 0, sheltered: r.sheltered ? 1 : 0, rack: r.type })));
@@ -995,7 +1031,9 @@
       rain: ['ov-rain-area', 'ov-rain-name', 'ov-raining-dot', 'ov-raining-mm'],
       incidents: ['ov-incidents-dot', 'ov-incidents-name'],
       traffic: ['ov-traffic-line'],
-      cyclepaths: ['ov-cyclepaths-park', 'ov-cyclepaths-line'],
+      cyclepaths: ['ov-cyclepaths-push', 'ov-cyclepaths-park', 'ov-cyclepaths-line'],
+      bikeshops: ['ov-bikepoi-dot', 'ov-bikepoi-name'],
+      pathprob: ['ov-pathprob-dot', 'ov-pathprob-mark'],
       bikepark: ['ov-bikepark-dot', 'ov-bikepark-count'],
       cameras: ['ov-cameras-dot', 'ov-cameras-icon', 'ov-cameras-name'],
       floods: ['ov-floods-ring', 'ov-floods-dot', 'ov-floods-mark', 'ov-floods-name'],
@@ -1003,7 +1041,7 @@
       cars: ['ov-cars-dot', 'ov-cars-num'],
       bus: ['ov-bus-int-dot', 'ov-bus-dot', 'ov-bus-int-letter', 'ov-bus-letter', 'ov-bus-int-name', 'ov-bus-name']
     };
-    const OVERLAY_TAP = ['ov-floods-dot', 'ov-cameras-dot', 'ov-bikepark-dot', 'ov-community-dot', 'ov-incidents-dot', 'ov-moto-dot', 'ov-cars-dot', 'ov-bus-int-dot', 'ov-bus-dot', 'ov-osm-parking', 'ov-amen-dot', 'ov-raining-dot', 'ov-rain-area'];
+    const OVERLAY_TAP = ['ov-pathprob-dot', 'ov-floods-dot', 'ov-cameras-dot', 'ov-bikepoi-dot', 'ov-bikepark-dot', 'ov-community-dot', 'ov-incidents-dot', 'ov-moto-dot', 'ov-cars-dot', 'ov-bus-int-dot', 'ov-bus-dot', 'ov-osm-parking', 'ov-amen-dot', 'ov-raining-dot', 'ov-rain-area'];
     const RAIN_COLOUR = ['case', ['in', 'Thunder', ['get', 'forecast']], '#af52de',
                          ['in', 'Shower', ['get', 'forecast']], '#007aff', '#5ac8fa'];
 
@@ -1046,7 +1084,16 @@
         layout: { 'line-cap': 'round' },
         paint: { 'line-color': '#2e9e4f', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.2, 17, 3], 'line-dasharray': [1, 2], 'line-opacity': 0.8 } },
         firstLabel ? firstLabel.id : undefined);
-      map.addLayer({ id: 'ov-cyclepaths-line', type: 'line', source: 'ov-cyclepaths', filter: ['!=', ['get', 'kind'], 'k'],
+      map.addLayer({ id: 'ov-cyclepaths-push', type: 'line', source: 'ov-cyclepaths', filter: ['==', ['get', 'kind'], 'w'], minzoom: 14,
+        layout: { 'line-cap': 'round' },
+        paint: { 'line-color': '#8e8e93', 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.2, 17, 3], 'line-dasharray': [1, 2], 'line-opacity': 0.8 } },
+        firstLabel ? firstLabel.id : undefined);
+      // A park connector loop picked from "Park connector loops", drawn bold
+      map.addLayer({ id: 'ov-loop-casing', type: 'line', source: 'ov-loop', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': edge, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6, 16, 11] } }, firstLabel ? firstLabel.id : undefined);
+      map.addLayer({ id: 'ov-loop-line', type: 'line', source: 'ov-loop', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#12a150', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 16, 7] } }, firstLabel ? firstLabel.id : undefined);
+      map.addLayer({ id: 'ov-cyclepaths-line', type: 'line', source: 'ov-cyclepaths', filter: ['match', ['get', 'kind'], ['c', 'p'], true, false],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['match', ['get', 'kind'], 'c', '#e0218a', '#2e9e4f'],
                  'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.4, 14, 2.6, 17, 5],
@@ -1137,6 +1184,24 @@
         paint: labelPaint });
 
       // Bicycle parking: purple dots, the number of lots once zoomed in
+      // Path problems reported by riders: a coloured dot with "!", by kind
+      map.addLayer({ id: 'ov-pathprob-dot', type: 'circle', source: 'ov-pathprob', paint: {
+        'circle-color': ['match', ['get', 'kind'], 'blocked', '#d70015', 'works', '#ff9500', 'roots', '#8e5b2a', 'flood', '#0a84ff', '#8e8e93'],
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 6, 16, 11],
+        'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } });
+      map.addLayer({ id: 'ov-pathprob-mark', type: 'symbol', source: 'ov-pathprob', minzoom: 12,
+        layout: { 'text-field': '!', 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10, 16, 15],
+                  'text-allow-overlap': true, 'text-ignore-placement': true },
+        paint: { 'text-color': '#ffffff' } });
+      // Bike shops (orange) and repair stations (red), named when zoomed in
+      map.addLayer({ id: 'ov-bikepoi-dot', type: 'circle', source: 'ov-bikepoi', paint: {
+        'circle-color': ['match', ['get', 'kind'], 'repair', '#d62d20', '#ff6b00'],
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8],
+        'circle-stroke-color': edge, 'circle-stroke-width': 2 } });
+      map.addLayer({ id: 'ov-bikepoi-name', type: 'symbol', source: 'ov-bikepoi', minzoom: 15,
+        layout: { 'text-field': ['case', ['==', ['get', 'kind'], 'repair'], 'Repair station', ['get', 'name']], 'text-font': font, 'text-size': 12,
+                  'text-offset': [0, 1.2], 'text-anchor': 'top', 'text-optional': true },
+        paint: labelPaint });
       map.addLayer({ id: 'ov-bikepark-dot', type: 'circle', source: 'ov-bikepark', paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 5, 17, 10], 'circle-color': '#8e44ad',
         'circle-stroke-width': 2, 'circle-stroke-color': ['case', ['==', ['get', 'sheltered'], 1], '#ffd60a', edge] } });
@@ -1260,6 +1325,8 @@
         case 'incident': return { name: p.type, address: p.message, noRecent: true };
         case 'bikepark': return { name: tidyRackName(p.name, p.rack), noRecent: true, info: true,
           address: [p.sheltered ? 'Sheltered' : 'Not sheltered', p.lots ? p.lots + ' lots' : '', p.rack].filter(Boolean).join(' · ') };
+        case 'bikepoi': return bikePoiPlace(p);
+        case 'pathprob': return { pathProblem: Number(p.id), name: PATH_KIND[p.kind] ? PATH_KIND[p.kind].name : 'Path problem', noRecent: true };
         case 'camera': return { name: p.name, address: p.road ? p.road + ' · live traffic camera' : 'Live traffic camera', camera: p.id, noRecent: true };
         case 'flood': return floodPlace(p.id);
         case 'moto': return { name: niceName(p.name), address: lotWords(p.lots, 'motorcycle'), noRecent: true };
@@ -1276,6 +1343,15 @@
       return null;
     }
 
+    // A bike shop or repair station, for its card
+    function bikePoiPlace(p) {
+      if (p.kind === 'repair') {
+        return { name: p.name || 'Bicycle repair station', noRecent: true, info: true,
+          address: ['Free to use', p.pump === 'yes' || !p.pump ? 'pump' : '', p.tools === 'yes' || !p.tools ? 'tools' : ''].filter(Boolean).join(' · ') };
+      }
+      const bits = ['Bicycle shop', p.repair === 'yes' ? 'does repairs' : '', p.hours ? 'Hours: ' + p.hours : '', p.phone ? 'Tel ' + p.phone : ''];
+      return { name: p.name || 'Bicycle shop', address: bits.filter(Boolean).join(' · ').slice(0, 200), noRecent: true };
+    }
     // "BLK 123 BEDOK NORTH ST 1" -> "Bicycle parking · Blk 123 Bedok North St 1"
     function tidyRackName(name, rack) {
       // LTA's names: "CALDECOTT MRT EXIT 1_1", "LORONG 1 TOA PAYOH BLOCK 128_YB", or HDB codes like "312403-1"
@@ -1412,6 +1488,9 @@
       panel.append(el('h3', null, 'More'));
       const more = el('div', 'group');
       for (const [label, action] of [['\ud83e\udd1d Invite a kaki', () => { closeSheet(); inviteKaki('menu'); }],
+                                     ['⚠️ Report a path problem', startPathReport],
+                                     ['🌳 Park connector loops', openLoops],
+                                     ['🚲 Cycling rules', openRules],
                                      ['Add a missing place', () => startAddPlace('')],
                                      ['Send feedback', openFeedback],
                                      ['About and privacy', openAbout]]) {
@@ -1630,7 +1709,15 @@
       refreshShownLayers();
       checkAlerts();
     }, 60 * 1000);
-    setTimeout(() => { refreshShownLayers(); checkAlerts(); loadCommunity(); }, 1500);
+    setTimeout(() => {
+      // The cycling paths layer used to switch itself on for Bicycle and E-bike: switch it off once,
+      // so everyone gets the usual map back (riders can still turn it on in Map layers)
+      if (load('layersReset', ['1'], '') !== '1') {
+        if (shownLayers.cyclepaths) setLayer('cyclepaths', false);
+        save('layersReset', '1');
+      }
+      refreshShownLayers(); checkAlerts(); loadCommunity();
+    }, 1500);
     setTimeout(showWelcome, 700);
 
     // Runs on first load and again after every light/dark switch
@@ -1651,7 +1738,7 @@
       map.addSource('route-paths', { type: 'geojson', data: { type: 'FeatureCollection', features: pathFeatures() } });
       map.addLayer({ id: 'route-paths', type: 'line', source: 'route-paths',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': PATH_GREEN, 'line-width': 7 } });
+        paint: { 'line-color': ['match', ['get', 'kind'], 'w', PUSH_ORANGE, PATH_GREEN], 'line-width': 7 } });
       if (theme === 'dark') brightenMapLabels();
     });
 
@@ -2054,6 +2141,7 @@
       document.body.classList.remove('ride-search');
 
       // Information only (e.g. a rain area): show it, with no route buttons
+      if (r.pathProblem) { showPathProblem(r.pathProblem); return; }
       if (r.info) {
         const ok = el('button', 'btn-clear', 'Close');
         ok.addEventListener('click', () => { if (riding) showRideCard(); else if (start || end) showTrip(); else hideCard(); });
@@ -2820,7 +2908,6 @@
       mode = key;
       save('mode', mode);
       bikeOptions = [];
-      if (isBike() && !shownLayers.cyclepaths) setLayer('cyclepaths', true);
       if (map.getLayer('route-line')) map.setPaintProperty('route-line', 'line-color', lineColour());
       if (riding && lastFix) { rerouteFromHere(); return; }
       if (start && end) getRoute(); else showTrip();
@@ -2989,10 +3076,20 @@
       const g = el('i'); g.style.background = PATH_GREEN;
       const r = el('i'); r.style.background = lineColour();
       key.append(g, document.createTextNode('cycling path or park connector'), r, document.createTextNode('road or footpath'));
+      const chosen = bikeOptions[bikeChoice].data;
+      if (((chosen.paths && chosen.paths.ranges) || []).some((x) => x[2] === 'w')) {
+        const o = el('i'); o.style.background = PUSH_ORANGE;
+        key.append(o, document.createTextNode('push your bike'));
+      }
       const extra = [opts, key];
+      const facts = tripFacts(chosen);
+      if (facts) extra.push(el('div', 'trip-facts', facts));
       if (mode === 'ebike') extra.push(el('div', 'sub', 'E-bike routes avoid footpaths, where e-bikes are not allowed.'));
       const park = el('div', 'bike-park-line');
-      extra.push(park, messageButton(bikeOptions[bikeChoice].time || 0));
+      const rules = el('button', 'link-btn', 'Cycling rules (LTA)');
+      rules.type = 'button';
+      rules.addEventListener('click', openRules);
+      extra.push(park, rules, messageButton(bikeOptions[bikeChoice].time || 0));
       showTrip(extra.filter(Boolean));
       fillBikeParkingLine(park);
     }
@@ -3019,7 +3116,7 @@
       return bikeParkCache.get(k);
     }
     // The parts of the route on cycling paths, as lines (only the part still ahead while riding)
-    const PATH_GREEN = '#20b04b';
+    const PATH_GREEN = '#20b04b', PUSH_ORANGE = '#ff9500';
     function pathFeatures() {
       if (!isBike() || !lastRoute || !lastRoute.paths || !routeGeo) return [];
       const from = riding && progress ? routeGeo.total - progress.remaining_m : 0;
@@ -3051,6 +3148,419 @@
     }
 
     // ---------- route maths (flat-earth metres: accurate enough inside Singapore) ----------
+    // ---------- riding aids for bicycles and e-bikes ----------
+    // The route in stretches: [from m, to m, 'path' | 'push' | 'road' | 'footpath']. Off the paths,
+    // a cycling route is on roads; a walking route (used for the "Most on paths" option) on footpaths.
+    function bikeStretches(data, total) {
+      if (!data) return [];
+      if (data._stretches) return data._stretches;
+      if (!total) total = measureRoute(data.coordinates || []).total || 0;
+      const off = data.type === 'walk' ? 'footpath' : 'road';
+      const ranges = ((data.paths && data.paths.ranges) || []).filter((r) => r[1] > r[0]).sort((a, b) => a[0] - b[0]);
+      const raw = [];
+      let at = 0;
+      for (const [a, b, k] of ranges) {
+        if (a > at) raw.push([at, a, off]);
+        if (b > at) raw.push([Math.max(a, at), Math.min(b, total || b), k === 'w' ? 'push' : 'path']);
+        at = Math.max(at, b);
+      }
+      if (at < total) raw.push([at, total, off]);
+      // A short gap between two path stretches (crossing a side road) counts as path
+      for (let i = 1; i < raw.length - 1; i++) {
+        if (raw[i][2] === off && raw[i][1] - raw[i][0] < 60 && raw[i - 1][2] === 'path' && raw[i + 1][2] === 'path') raw[i][2] = 'path';
+      }
+      const out = [];
+      for (const r of raw) {
+        const last = out[out.length - 1];
+        if (last && last[2] === r[2]) last[1] = r[1]; else out.push(r.slice());
+      }
+      data._stretches = out;
+      return out;
+    }
+    function bikeStretchHere() {
+      if (!lastRoute || !routeGeo || !progress || progress.offRoute_m > 40) return null;
+      const here = routeGeo.total - progress.remaining_m;
+      return bikeStretches(lastRoute, routeGeo.total).find((s) => here >= s[0] && here < s[1]) || null;
+    }
+    // Is this crossing on the cycling route's paths (not a road junction the rider rides through)?
+    function pathCrossing(data, d) {
+      if (data.type === 'walk') return true;
+      return bikeStretches(data).some((s) => s[2] !== 'road' && d >= s[0] - 40 && d <= s[1] + 40);
+    }
+    function roundMetres(m) { return m < 1000 ? Math.max(50, Math.round(m / 50) * 50) : Math.round(m / 100) * 100; }
+    // "🛣 1.2 km on roads · ✋ 150 m to push · 🚦 6 crossings", for the trip card
+    function tripFacts(data) {
+      const sum = (kind) => bikeStretches(data).filter((s) => s[2] === kind).reduce((t, s) => t + s[1] - s[0], 0);
+      const road = sum('road'), foot = sum('footpath'), push = sum('push');
+      const crossings = (data.crossings || []).filter((c) => pathCrossing(data, c[0])).length;
+      const bits = [];
+      if (road >= 100) bits.push('🛣 ' + formatDistance(roundMetres(road)) + ' on roads');
+      if (foot >= 100) bits.push('🚶 ' + formatDistance(roundMetres(foot)) + ' on footpaths (10 km/h)');
+      if (push >= 40) bits.push('✋ ' + formatDistance(roundMetres(push)) + ' to push');
+      if (crossings) bits.push('🚦 ' + crossings + ' crossing' + (crossings === 1 ? '' : 's'));
+      const probs = problemsOnRoute(data).length;
+      if (probs) bits.push('⚠️ ' + probs + ' reported problem' + (probs === 1 ? '' : 's'));
+      return bits.join(' · ');
+    }
+    const STRETCH_NOTE = {
+      road: { icon: '🛣', what: 'On the road', tip: 'keep left, helmet on' },
+      footpath: { icon: '🚶', what: 'Footpath', tip: 'max 10 km/h, give way to walkers' },
+      push: { icon: '✋', what: 'Walkers only', tip: 'get off and push your bike' }
+    };
+    const CROSSING_NOTE = {
+      s: { icon: '🚦', what: 'Traffic light crossing', tip: 'wait for the green man', say: 'Traffic light crossing ahead. Slow down and wait for the green man.' },
+      b: { icon: '🚦', what: 'Bicycle crossing', tip: 'ride across on the green bicycle', say: 'Bicycle crossing ahead. Wait for the green bicycle, then ride across.' },
+      z: { icon: '🦓', what: 'Zebra crossing', tip: 'slow down, stop and look', say: 'Zebra crossing ahead. Slow down, stop and look before crossing.' }
+    };
+    // Stretches worth a warning: roads and footpaths of 300 m or more, any walkers-only part
+    function worthWarning(s) {
+      return s[2] === 'push' ? s[1] - s[0] >= 40 : (s[2] === 'road' || s[2] === 'footpath') && s[1] - s[0] >= 300;
+    }
+    // What's coming up: a crossing within 70 m, or a warned stretch within 150 m (or the one we're on)
+    function bikeAhead() {
+      if (!isBike() || !lastRoute || !routeGeo || !progress || progress.offRoute_m > 50) return null;
+      const here = routeGeo.total - progress.remaining_m;
+      const pr = problemsOnRoute(lastRoute).find((q) => q.along - here >= 5 && q.along - here <= 250);
+      if (pr) return { problem: pr, ahead: pr.along - here };
+      const x = (lastRoute.crossings || []).find((c) => c[0] - here >= 5 && c[0] - here <= 70 && pathCrossing(lastRoute, c[0]));
+      if (x) return { crossing: x, ahead: x[0] - here };
+      const s = bikeStretches(lastRoute, routeGeo.total).find((t) => worthWarning(t) && t[0] - here <= 150 && t[1] - here > 60);
+      return s ? { stretch: s, ahead: s[0] - here, left: s[1] - Math.max(here, s[0]) } : null;
+    }
+    // Called on every GPS update while riding a bicycle or e-bike: spoken warnings, each once
+    function bikeAids() {
+      const a = bikeAhead();
+      if (!a) return;
+      const said = lastRoute._said || (lastRoute._said = new Set());
+      const key = a.problem ? 'p' + a.problem.p.id : a.crossing ? 'x' + a.crossing[0] : 's' + a.stretch[0];
+      if (said.has(key)) return;
+      const n = nextTurn();
+      // Don't talk over a turn instruction: wait a moment and try on the next update
+      if (Date.now() - lastSpokeAt < 4000 || (n && n.dist < 50 && !n.step.saidNear)) return;
+      said.add(key);
+      if (a.problem) {
+        const k = PATH_KIND[a.problem.p.kind] || PATH_KIND.other;
+        speak('In ' + spokenDistance(a.ahead) + ', riders reported: ' + k.say + '. ' + (a.problem.p.kind === 'blocked' ? 'You may need to find a way round.' : 'Take care.'));
+        return;
+      }
+      if (a.crossing) { speak(CROSSING_NOTE[a.crossing[1]].say); return; }
+      const s = a.stretch, len = spokenDistance(roundMetres(a.left));
+      const lead = a.ahead > 25 ? 'In ' + spokenDistance(a.ahead) + ', ' : '';
+      if (s[2] === 'push') speak(lead + (lead ? 'a' : 'A') + ' walkers-only path for ' + len + '. Please get off and push your bike.');
+      else if (s[2] === 'footpath') speak(lead + (lead ? 'the' : 'The') + ' next ' + len + ' is a footpath. Keep to 10 kilometres an hour and give way to people walking.');
+      else speak(lead + (lead ? 'the' : 'The') + ' next ' + len + ' is on the road. Keep left and wear your helmet.');
+    }
+    // The note under the turn banner
+    function bikeNote() {
+      const a = bikeAhead();
+      if (!a) return null;
+      const box = el('div', 'bike-note warn');
+      if (a.problem) {
+        const k = PATH_KIND[a.problem.p.kind] || PATH_KIND.other;
+        box.append(el('span', null, k.icon), el('span', null, k.name + ' in ' + formatDistance(Math.max(10, Math.round(a.ahead / 10) * 10))
+          + ' · reported ' + ago(a.problem.p.seen)));
+        return box;
+      }
+      if (a.crossing) {
+        const c = CROSSING_NOTE[a.crossing[1]];
+        box.append(el('span', null, c.icon), el('span', null, c.what + ' in ' + formatDistance(Math.max(10, Math.round(a.ahead / 10) * 10)) + ' · ' + c.tip));
+        return box;
+      }
+      const t = STRETCH_NOTE[a.stretch[2]];
+      const when = a.ahead > 10 ? ' in ' + formatDistance(Math.round(a.ahead / 10) * 10) : '';
+      const words = el('span');
+      words.append(el('b', null, t.what + when), document.createTextNode(' for the next ' + formatDistance(roundMetres(a.left)) + ' · ' + t.tip));
+      box.append(el('span', null, t.icon), words);
+      return box;
+    }
+
+    // ---------- cycling rules (LTA), from the trip card and the menu ----------
+    function openRules() {
+      openPanel('rules', (panel) => {
+        panel.append(el('h2', null, 'Cycling rules'));
+        panel.append(el('p', 'sheet-note', 'The main rules from LTA, in short. They apply to bicycles and e-bikes (power-assisted bicycles).'));
+        const section = (title, lines) => {
+          panel.append(el('h3', null, title));
+          const box = el('div', 'group about rules');
+          for (const [b, rest] of lines) { const p = el('p'); p.append(el('b', null, b), document.createTextNode(' ' + rest)); box.append(p); }
+          panel.append(box);
+        };
+        section('On paths', [
+          ['10 km/h on footpaths,', '25 km/h on cycling paths and shared paths.'],
+          ['No bicycles on Pedestrian-Only Paths', '(since 1 July 2025). You may cross one briefly to avoid an obstacle or reach a junction.'],
+          ['Slow down near people walking', 'and give way to them.'],
+          ['Get off and push', 'where there is a "No Riding" sign.'],
+          ['Stop and look', 'before crossing a road. Ride across on bicycle crossings.']
+        ]);
+        section('On roads', [
+          ['Wear a helmet.', ''],
+          ['Keep to the far left', 'and go with the traffic. Obey traffic lights. Use bicycle lanes where there are some.'],
+          ['Groups:', 'up to 5 in single file, or up to 10 riding two abreast. Keep 30 m (2 lamp posts) between groups.'],
+          ['Not allowed', 'on expressways, road tunnels and some viaducts.']
+        ]);
+        section('Always', [
+          ['After dark:', 'front white light and rear red light on.'],
+          ['No phone in your hand', 'while riding. Mount it and use voice directions.'],
+          ['On paths, your bike', 'must weigh 20 kg or less, be at most 70 cm wide, and have a working handbrake.']
+        ]);
+        section('E-bikes', [
+          ['Not allowed on footpaths.', 'Use cycling paths, park connectors and roads.'],
+          ['Must be LTA-approved, sealed and registered', 'with a number plate. The motor must cut off at 25 km/h.'],
+          ['Pass the theory test first.', 'Riders under 16 may not ride one on paths or roads.']
+        ]);
+        section('Trains and buses', [
+          ['Foldable bikes only,', 'folded to within 120 × 70 × 40 cm, at any time of day. Keep them folded in stations and on board, and not on a bus’s upper deck.']
+        ]);
+        const src = el('a', 'link-btn', 'Full rules on the LTA website');
+        src.href = 'https://www.lta.gov.sg/content/ltagov/en/getting_around/active_mobility/rules_and_public_education/rules_and_code_of_conduct.html';
+        src.target = '_blank';
+        src.rel = 'noopener';
+        panel.append(src);
+        const done = el('button', 'sheet-done', 'Done');
+        done.type = 'button';
+        done.addEventListener('click', closeSheet);
+        panel.append(done);
+      });
+    }
+
+    // ---------- NParks park connector loops: pick one, see it, ride to it ----------
+    function nearestOnLoop(d, idx, from) {
+      let best = null;
+      for (const l of d.p || []) {
+        if (l[0] !== idx) continue;
+        for (let i = 1; i < l.length; i++) {
+          const m = metresBetween(from, l[i]);
+          if (!best || m < best.m) best = { m, at: l[i] };
+        }
+      }
+      return best;
+    }
+    function loopFrom() {
+      if (lastKnown && Date.now() - lastKnown.time < 10 * 60 * 1000) return { at: [lastKnown.lng, lastKnown.lat], you: true };
+      const c = map.getCenter();
+      return { at: [c.lng, c.lat], you: false };
+    }
+    async function openLoops() {
+      openPanel('loops', (panel) => {
+        panel.append(el('h2', null, 'Park connector loops'));
+        panel.append(el('p', 'sheet-note', 'Six NParks loops of park connectors, great for a long ride. Pick one to see it on the map.'));
+        panel.append(el('div', 'group about', 'Loading…'));
+      });
+      const d = await loadFeed('cyclepaths');
+      if (sheetMode !== 'loops') return;
+      openPanel('loops', (panel) => {
+        panel.append(el('h2', null, 'Park connector loops'));
+        if (!d || !Array.isArray(d.loops)) {
+          panel.append(el('p', 'sheet-note', 'The loops could not be loaded. Please try again.'));
+        } else {
+          const from = loopFrom();
+          panel.append(el('p', 'sheet-note', 'Six NParks loops of park connectors, great for a long ride. Nearest first, from '
+            + (from.you ? 'where you are' : 'the middle of the map') + '.'));
+          const rows = d.loops.map((name, i) => ({ name, i, near: nearestOnLoop(d, i, from.at) })).filter((r) => r.near)
+            .sort((a, b) => a.near.m - b.near.m);
+          const group = el('div', 'group');
+          for (const r of rows) {
+            const b = el('button', 'toggle');
+            b.type = 'button';
+            const sw = el('span', 'swatch'); sw.style.background = '#12a150';
+            const words = el('span', 'words');
+            words.append(el('span', 'label', r.name), el('span', 'hint', 'Nearest point ' + formatDistance(Math.round(r.near.m / 100) * 100 || 100) + ' away'));
+            b.append(sw, words);
+            b.addEventListener('click', () => showLoop(r.i, r.name, r.near));
+            group.append(b);
+          }
+          panel.append(group);
+        }
+        const done = el('button', 'sheet-done', 'Done');
+        done.type = 'button';
+        done.addEventListener('click', closeSheet);
+        panel.append(done);
+      });
+    }
+    function showLoop(idx, name, near) {
+      const d = feeds.cyclepaths.data;
+      if (!d) return;
+      shownLoop = idx;
+      if (!shownLayers.cyclepaths) setLayer('cyclepaths', true);
+      updateOverlays();
+      closeSheet();
+      let minX = 180, minY = 90, maxX = -180, maxY = -90;
+      for (const l of d.p || []) if (l[0] === idx) for (let i = 1; i < l.length; i++) {
+        minX = Math.min(minX, l[i][0]); maxX = Math.max(maxX, l[i][0]); minY = Math.min(minY, l[i][1]); maxY = Math.max(maxY, l[i][1]);
+      }
+      if (minX < maxX) map.fitBounds([[minX, minY], [maxX, maxY]], { padding: { top: 90, bottom: 260, left: 30, right: 30 }, maxZoom: 15 });
+      if (riding) return;
+      const go = el('button', 'btn-end', 'Ride to the nearest point');
+      go.type = 'button';
+      go.addEventListener('click', () => {
+        const at = nearestOnLoop(d, idx, loopFrom().at) || near;
+        closeLoop(false);
+        goTo({ name: name + ' (nearest point)', lat: at.at[1], lng: at.at[0], noRecent: true });
+      });
+      const close = el('button', 'btn-clear', 'Close');
+      close.type = 'button';
+      close.addEventListener('click', () => closeLoop(true));
+      const btns = el('div', 'row');
+      btns.append(go, close);
+      showCard([el('div', 'place', name), el('div', 'sub', 'NParks park connector loop · nearest point ' + formatDistance(Math.round(near.m / 100) * 100 || 100) + ' away'), btns]);
+      card.onBack = () => closeLoop(true);
+    }
+    function closeLoop(hide) {
+      shownLoop = null;
+      updateOverlays();
+      if (hide) hideCard();
+    }
+
+    // ---------- path problems reported by riders (blocked, works, tree roots, floods) ----------
+    const PATH_KIND = {
+      blocked: { icon: '⛔', name: 'Path blocked', say: 'path blocked' },
+      works: { icon: '🚧', name: 'Works or construction', say: 'works on the path' },
+      roots: { icon: '🌳', name: 'Tree roots or bumpy path', say: 'tree roots or a bumpy path' },
+      flood: { icon: '🌊', name: 'Flooded', say: 'a flooded path' },
+      other: { icon: '⚠️', name: 'Other problem', say: 'a problem on the path' }
+    };
+    // Reported problems within 25 m of a route, with how far along it they are
+    function problemsOnRoute(data) {
+      if (!data || !Array.isArray(data.coordinates) || data.coordinates.length < 2) return [];
+      if (data._probs && data._probsFor === community.paths) return data._probs;
+      const g = data._geo || (data._geo = measureRoute(data.coordinates));
+      const out = [];
+      for (const p of community.paths || []) {
+        const q = toXY([p.lng, p.lat]);
+        let best = { d: Infinity, along: 0 };
+        for (let i = 0; i < g.pts.length - 1; i++) {
+          const [ax, ay] = g.pts[i], [bx, by] = g.pts[i + 1];
+          const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+          if (Math.abs(q[0] - ax) > 2000 && Math.abs(q[0] - bx) > 2000) continue;   // far away: skip quickly
+          const t = len2 ? Math.max(0, Math.min(1, ((q[0] - ax) * dx + (q[1] - ay) * dy) / len2)) : 0;
+          const d = Math.hypot(q[0] - (ax + t * dx), q[1] - (ay + t * dy));
+          if (d < best.d) best = { d, along: g.cum[i] + Math.sqrt(len2) * t };
+        }
+        if (best.d <= 25) out.push({ p, along: best.along });
+      }
+      out.sort((a, b) => a.along - b.along);
+      data._probs = out;
+      data._probsFor = community.paths;
+      return out;
+    }
+    // This phone's answers, so the same rider isn't asked twice
+    const pathVotes = Object.assign({}, loadJson('pathVotes', {}));
+    function showPathProblem(id) {
+      const p = (community.paths || []).find((x) => x.id === id);
+      if (!p) { showToast('That problem has been cleared'); return; }
+      const k = PATH_KIND[p.kind] || PATH_KIND.other;
+      const body = [el('div', 'place', k.icon + ' ' + k.name)];
+      if (p.note) body.push(el('div', 'flood-text', '“' + p.note + '”'));
+      const seenAgain = p.still ? ' · seen again by ' + p.still + ' rider' + (p.still === 1 ? '' : 's') : '';
+      body.push(el('div', 'sub', 'Reported by a rider ' + ago(p.at) + seenAgain
+        + (p.seen !== p.at ? ' · last seen ' + ago(p.seen) : '')));
+      const done = () => { if (riding) showRideCard(); else if (start || end) showTrip(); else hideCard(); };
+      const row = el('div', 'row');
+      if (pathVotes[id]) {
+        body.push(el('div', 'sub', pathVotes[id] === 'cleared' ? 'You said it’s cleared. Thank you!' : 'You said it’s still there. Thank you!'));
+      } else {
+        body.push(el('div', 'sub', 'Are you there now? Your answer keeps the map right for other riders.'));
+        const still = el('button', 'btn-end', 'Still there');
+        const cleared = el('button', 'btn-clear', 'Cleared');
+        const vote = async (v, b) => {
+          still.disabled = cleared.disabled = true;
+          try {
+            await postCommunity({ type: 'pathvote', id, vote: v });
+            pathVotes[id] = v;
+            saveJson('pathVotes', pathVotes);
+            if (v === 'still') { p.seen = new Date().toISOString(); p.still++; }
+            else if (++p.cleared >= 2) community.paths = community.paths.filter((x) => x !== p);
+            else community.paths = community.paths.slice();
+            updateOverlays();
+            track('path_' + v);
+            showToast(v === 'still' ? 'Thanks! It stays on the map for another 7 days.' : 'Thanks! It goes once another rider says it’s cleared.');
+            done();
+          } catch (e) {
+            still.disabled = cleared.disabled = false;
+            showToast(e.message);
+          }
+        };
+        still.addEventListener('click', () => vote('still'));
+        cleared.addEventListener('click', () => vote('cleared'));
+        row.append(cleared, still);
+      }
+      const close = el('button', 'btn-clear', 'Close');
+      close.addEventListener('click', done);
+      if (!row.childElementCount) row.append(close);
+      body.push(row);
+      showCard(body);
+      card.onBack = done;
+    }
+    // "Report a path problem": put the pin on the spot (starting where you are), then say what it is
+    function startPathReport() {
+      closeSheet();
+      if (lastKnown && Date.now() - lastKnown.time < 5 * 60 * 1000) map.jumpTo({ center: [lastKnown.lng, lastKnown.lat], zoom: Math.max(map.getZoom(), 17) });
+      if (!shownLayers.pathprob) setLayer('pathprob', true);
+      picker.hidden = false;
+      const use = el('button', 'btn-end', 'Use this spot');
+      const cancel = el('button', 'btn-clear', 'Cancel');
+      use.addEventListener('click', () => {
+        const c = map.getCenter();
+        picker.hidden = true;
+        hideCard();
+        openPathReportForm(c.lat, c.lng);
+      });
+      cancel.addEventListener('click', () => { picker.hidden = true; if (riding) showRideCard(); else hideCard(); });
+      const row = el('div', 'row');
+      row.append(cancel, use);
+      showCard([el('div', 'place', 'Report a path problem'),
+                el('div', 'sub', 'Move the map so the pin sits on the problem, then tap Use this spot.'), row]);
+      card.onBack = () => { picker.hidden = true; if (riding) showRideCard(); else hideCard(); };
+    }
+    function openPathReportForm(lat, lng) {
+      openPanel('pathreport', (panel) => {
+        panel.append(el('h2', null, 'What’s the problem?'));
+        panel.append(el('p', 'sheet-note', 'It shows on the map for 7 days. Riders who pass can say “Still there” or “Cleared”.'));
+        let kind = null;
+        const kinds = el('div', 'ride-pick path-kinds');
+        for (const [key, k] of Object.entries(PATH_KIND)) {
+          const b = el('button', null, k.icon + ' ' + k.name);
+          b.type = 'button';
+          b.addEventListener('click', () => {
+            kind = key;
+            for (const x of kinds.children) x.classList.toggle('on', x === b);
+          });
+          kinds.append(b);
+        }
+        const note = el('textarea');
+        Object.assign(note, { maxLength: 120, placeholder: 'Optional, e.g. fence across the path, use the road' });
+        const trap = el('input');
+        Object.assign(trap, { type: 'text', name: 'website', tabIndex: -1, autocomplete: 'off' });
+        trap.className = 'trap';
+        const msg = el('div', 'form-msg');
+        const send = el('button', 'sheet-done', 'Report');
+        send.type = 'button';
+        send.addEventListener('click', async () => {
+          if (!kind) { msg.textContent = 'Please pick what the problem is.'; return; }
+          send.disabled = true;
+          msg.textContent = 'Sending…';
+          try {
+            await postCommunity({ type: 'pathreport', kind, note: note.value, lat, lng, website: trap.value });
+            const now = new Date().toISOString();
+            community.paths = [...(community.paths || []), { id: -Date.now(), kind, note: note.value.trim().slice(0, 120), lat, lng, at: now, seen: now, still: 0, cleared: 0 }];
+            updateOverlays();
+            track('path_report');
+            closeSheet();
+            if (riding) showRideCard();
+            showToast('Reported. Thank you for looking out for other riders!');
+            setTimeout(loadCommunity, 4000);    // pick up its real number
+          } catch (e) {
+            send.disabled = false;
+            msg.textContent = e.message;
+          }
+        });
+        const cancel = el('button', 'sheet-cancel', 'Cancel');
+        cancel.type = 'button';
+        cancel.addEventListener('click', () => { closeSheet(); if (riding) showRideCard(); });
+        panel.append(kinds, field('Details (optional)', note), trap, msg, send, cancel);
+      });
+    }
+
     const M_PER_DEG_LAT = 110574;
     const M_PER_DEG_LNG = 111320 * Math.cos(1.35 * Math.PI / 180);
     function toXY(c) { return [c[0] * M_PER_DEG_LNG, c[1] * M_PER_DEG_LAT]; }
@@ -3322,7 +3832,9 @@
 
     function lowerFirst(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
 
+    let lastSpokeAt = 0;
     function speak(text) {
+      lastSpokeAt = Date.now();
       if (!voiceOn || !text || !('speechSynthesis' in window)) return;
       try {
         const synth = window.speechSynthesis;
@@ -3500,6 +4012,9 @@
       // Speaking straight from the tap also unlocks the voice on iPhones
       const first = navSteps.find((s) => s.kind === 'depart');
       speak('Starting ride. ' + (first ? first.phrase : ''));
+      // Bicycles after dark: lights are the law
+      const hour = new Date().getHours();
+      if (isBike() && (hour >= 19 || hour < 7)) setTimeout(() => { if (riding) showToast('🔦 It’s dark: front white light and rear red light on'); }, 2500);
       watchId = navigator.geolocation.watchPosition(onFix, onFixError,
         { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
     }
@@ -3584,6 +4099,7 @@
       }
 
       announceTurns();
+      bikeAids();
 
       if (following) map.easeTo(followView(here, heading, speedKmh));
       showRideCard();
@@ -3603,8 +4119,10 @@
       const box = document.getElementById('speed');
       if (!box) return;
       const motor = mode === 'moto' || mode === 'drive';
-      if (!riding || !motor) { box.hidden = true; return; }
-      const limit = speedLimitHere();
+      if (!riding || (!motor && !isBike())) { box.hidden = true; return; }
+      // Bicycles: 25 km/h on cycling paths and park connectors, 10 on footpaths, push on walkers-only paths
+      const bike = isBike() ? bikeStretchHere() : null;
+      const limit = motor ? speedLimitHere() : bike && bike[2] === 'path' ? 25 : bike && bike[2] === 'footpath' ? 10 : null;
       const now = lastFix && lastFix.speedKmh != null && lastFix.speedKmh >= 0 && lastFix.speedKmh < 250
         ? Math.round(lastFix.speedKmh) : null;
       box.innerHTML = '';
@@ -3616,6 +4134,11 @@
       if (limit) {
         const l = el('div', 'speed-limit', String(limit));
         l.setAttribute('aria-label', 'Speed limit ' + limit + ' kilometres an hour');
+        box.append(l);
+      } else if (bike && bike[2] === 'push') {
+        const l = el('div', 'speed-push');
+        l.append(el('b', null, '🚶'), document.createTextNode('Push'));
+        l.setAttribute('aria-label', 'Walkers only: push your bike');
         box.append(l);
       }
       box.classList.toggle('over', !!(limit && now != null && now > limit + 3));
@@ -3769,6 +4292,8 @@
       turnBox.hidden = !progress;
       turnBox.innerHTML = '';
       if (progress) turnBox.append(nextTurnBanner());
+      const note = progress ? bikeNote() : null;
+      if (note) turnBox.append(note);
       if (picked) return;   // a place card is open (choosing a new destination): leave it there
 
       const parts = [...extra];
@@ -3821,7 +4346,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.11.29';
+    const APP_VERSION = '2026.11.29c';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;
@@ -3984,11 +4509,12 @@
     }
 
     // ---------- community: closed places and rider-added places ----------
-    let community = { closed: [], missing: [], tips: [] };
+    let community = { closed: [], missing: [], tips: [], paths: [] };
     async function loadCommunity() {
       try {
         const data = await getJson('/api/community');
-        community = { closed: data.closed || [], missing: data.missing || [], tips: data.tips || [] };
+        community = { closed: data.closed || [], missing: data.missing || [], tips: data.tips || [], paths: Array.isArray(data.paths) ? data.paths : [] };
+        if (lastRoute) lastRoute._probs = null;
         updateOverlays();
       } catch (e) { /* the app works without it */ }
     }
@@ -4181,7 +4707,8 @@
       'Traffic incidents, live traffic speeds, traffic cameras and car park availability: LTA DataMall.',
       'Flood alerts: PUB, via LTA DataMall.',
       'Expressway exit numbers, road signs, lane arrows and speed limits: OpenStreetMap contributors.',
-      'Cycling paths and bicycle parking: LTA. Park connectors and park paths: NParks. Via data.gov.sg and LTA DataMall.',
+      'Cycling paths and bicycle parking: LTA. Park connectors, park connector loops and park paths: NParks. Via data.gov.sg and LTA DataMall.',
+      'Road crossings: LTA traffic signals (data.gov.sg) and OpenStreetMap zebra crossings. Bike shops and repair stations: OpenStreetMap contributors.',
       'Weather and heat stress: National Environment Agency, via data.gov.sg (Singapore Open Data Licence).',
       'Business search: Photon by komoot, using OpenStreetMap data.'
     ];
@@ -4221,7 +4748,6 @@
           b.addEventListener('click', () => {
             mode = key;
             save('mode', mode);
-            if (isBike() && !shownLayers.cyclepaths) setLayer('cyclepaths', true);
             buttons.forEach((x, i) => { x.classList.toggle('on', choices[i][0] === key); x.setAttribute('aria-pressed', String(choices[i][0] === key)); });
             track('welcome_ride_' + key);
           });

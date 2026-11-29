@@ -28,10 +28,11 @@ function load() {
   for (const line of DATA.c || []) add(line, 'c');
   for (const line of DATA.p || []) add(line.slice(1), 'p');   // first item is the loop number
   for (const line of DATA.n || []) add(line.slice(1), 'p');   // NParks paths open to cycling (park connectors, parks)
+  for (const line of DATA.w || []) add(line, 'w');            // NParks paths for walkers only: push your bike
   return GRID;
 }
 
-// The kind of path at point p heading (dx, dy): 'p' park connector, 'c' cycling path, or null
+// The kind of path at point p heading (dx, dy): 'p' park connector, 'c' cycling path, 'w' push, or null
 function pathAt(p, dx, dy, tol) {
   const grid = load();
   const cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL);
@@ -41,7 +42,8 @@ function pathAt(p, dx, dy, tol) {
     for (const s of grid.get((cx + i) + ',' + (cy + j)) || []) {
       const vx = s.b[0] - s.a[0], vy = s.b[1] - s.a[1], len = Math.hypot(vx, vy) || 1;
       const t = Math.max(0, Math.min(1, ((p[0] - s.a[0]) * vx + (p[1] - s.a[1]) * vy) / (len * len)));
-      const off = Math.hypot(p[0] - (s.a[0] + vx * t), p[1] - (s.a[1] + vy * t));
+      // a walkers-only path counts only when no cycling path is about as close (they often run side by side)
+      const off = Math.hypot(p[0] - (s.a[0] + vx * t), p[1] - (s.a[1] + vy * t)) + (s.kind === 'w' ? 4 : 0);
       if (off > bestOff) continue;
       // same line, either direction (paths are two-way); very short pieces (crossings) count too
       if (len > 8 && Math.abs((vx * dx + vy * dy) / (len * dlen)) < 0.7) continue;
@@ -71,7 +73,7 @@ function pathShare(coords, tol = 8) {
   for (let i = 1; i < samples.length - 1; i++) {
     if (samples[i - 1][1] === samples[i + 1][1] && samples[i][1] !== samples[i - 1][1]) samples[i][1] = samples[i - 1][1];
   }
-  const on = samples.filter((s) => s[1]).length;
+  const on = samples.filter((s) => s[1] === 'c' || s[1] === 'p').length;
   const ranges = [];
   for (const [d, k] of samples) {
     const last = ranges[ranges.length - 1];
