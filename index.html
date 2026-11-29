@@ -931,7 +931,7 @@
       { id: 'floods',    label: 'Floods',             hint: 'Flash floods reported by PUB right now', colour: '#0040dd' },
       { id: 'moto',      label: 'Motorcycle parking', hint: 'Green numbers: free lots right now. Grey M: other motorcycle parking (no live count)', colour: '#248a3d' },
       { id: 'cars',      label: 'Car parking',        hint: 'Purple numbers: free lots right now. Grey P: other car parks, incl. private (no live count)', colour: '#5856d6' },
-      { id: 'bus',       label: 'Bus stops',          hint: 'Every bus stop with its 5-digit code (LTA). Big dots are bus interchanges', colour: '#00897b' },
+      { id: 'bus',       label: 'Bus stops',          hint: 'Every bus stop with its 5-digit code and live bus times (LTA). Shown by itself when you zoom in; switch on to see them from further out', colour: '#00897b' },
       { id: 'toilet',    label: 'Toilets',            hint: 'Zoom in to see them', colour: '#a2845e' },
       { id: 'water',     label: 'Drinking water',     hint: 'Zoom in to see them', colour: '#32ade6' },
       { id: 'shelter',   label: 'Shelters',           hint: 'Bus stop and other shelters, to wait out the rain', colour: '#8e8e93' }
@@ -1268,7 +1268,19 @@
 
     // A layer is on if the rider switched it on, or the app showed it for them (parking near the drop-off)
     const autoShow = {};
-    const isShown = (group) => !!(shownLayers[group] || autoShow[group]);
+    // Bus stops also appear by themselves when zoomed in close, like Google Maps, unless the rider
+    // switched the Bus stops layer off
+    const BUS_ZOOM = 15.5;
+    let busZoomed = false;
+    const isShown = (group) => !!(shownLayers[group] || autoShow[group]
+      || (group === 'bus' && busZoomed && shownLayers.bus !== false));
+    function checkBusZoom() {
+      const z = map.getZoom() >= BUS_ZOOM;
+      if (z === busZoomed) return;
+      busZoomed = z;
+      if (z && shownLayers.bus !== false) loadFeed('busstops');
+      applyOverlayVisibility();
+    }
     function setAutoLayer(group, on = true) {
       autoShow[group] = on;
       if (on && FEED_FOR[group]) loadFeed(FEED_FOR[group]);
@@ -1395,6 +1407,8 @@
       } catch (e) { bikeParkAt = null; }
     }
     map.on('moveend', loadBikeParkingView);
+    map.on('zoomend', checkBusZoom);
+    map.on('moveend', checkBusZoom);
 
     // A PUB flood alert, for its card: where, what PUB says, and when it was issued
     function floodPlace(id) {
@@ -4367,7 +4381,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.11.29d';
+    const APP_VERSION = '2026.11.29e';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;
