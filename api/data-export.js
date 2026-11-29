@@ -17,8 +17,20 @@ async function getJson(url) {
 
 module.exports = async (req, res) => {
   if (!quickLimit(req, 'data-export', 6, 60000)) return tooMany(res);
+  if (req.query.names) {
+    // names and formats of several datasets, to find the right ones
+    const ids = String(req.query.names).split(',').filter((x) => /^d_[0-9a-f]{32}$/.test(x)).slice(0, 25);
+    const out = [];
+    for (const id of ids) {
+      const m = await getJson('https://api-production.data.gov.sg/v2/public/api/datasets/' + id + '/metadata');
+      const d = (m.json && m.json.data) || {};
+      out.push({ id, status: m.status, name: d.name, format: d.format, updated: d.lastUpdatedAt, desc: String(d.description || '').slice(0, 200) });
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    return res.status(200).json(out);
+  }
   const id = String(req.query.id || '');
-  if (!ALLOWED.has(id)) return res.status(400).json({ error: 'unknown dataset' });
+  if (!/^d_[0-9a-f]{32}$/.test(id)) return res.status(400).json({ error: 'unknown dataset' });
   try {
     const meta = await getJson('https://api-production.data.gov.sg/v2/public/api/datasets/' + id + '/metadata');
     const poll = await getJson('https://api-open.data.gov.sg/v1/public/api/datasets/' + id + '/poll-download');
