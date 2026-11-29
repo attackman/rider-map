@@ -16,6 +16,7 @@
 
 const { visitorCode, dbLimit, quickLimit, tooMany } = require('./_security');
 const { query } = require('./_db');
+const { emailFeedback } = require('./_notify');
 
 const ALLOWED_COLUMNS = {
   place_reports: ['kind', 'name', 'category', 'note', 'lat', 'lng', 'reporter'],
@@ -271,6 +272,8 @@ async function save(req, res) {
   }
   await query('insert into ' + table + ' (' + cols.join(', ') + ') values (' + cols.map((_, i) => '$' + (i + 1)).join(', ') + ')',
     cols.map((c) => row[c]));
+  // A copy of each feedback message to the owner's inbox (feedback is saved even if this fails)
+  if (table === 'feedback') await emailFeedback({ message: row.message, contact: row.contact, version: row.app_version });
   return res.status(200).json({ ok: true });
 }
 
