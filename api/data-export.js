@@ -40,6 +40,41 @@ async function overpass(query) {
 
 module.exports = async (req, res) => {
   if (!quickLimit(req, 'data-export', 6, 60000)) return tooMany(res);
+  if (req.query.elev) {
+    // Elevation along test lines from the free AWS terrain tiles (Terrarium), to judge their quality
+    const { readPng } = require('./_png');
+    const z = Math.min(15, Math.max(10, Number(req.query.z) || 14));
+    const tiles = new Map();
+    const tile = async (x, y) => {
+      const k = x + '/' + y;
+      if (!tiles.has(k)) {
+        const r = await fetch('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + z + '/' + k + '.png');
+        tiles.set(k, r.ok ? readPng(Buffer.from(await r.arrayBuffer())) : null);
+      }
+      return tiles.get(k);
+    };
+    const lines = String(req.query.elev).split('|').slice(0, 8).map((l) => l.split(';').map((p) => p.split(',').map(Number)));
+    const out = [];
+    for (const line of lines) {
+      const prof = [];
+      for (let i = 1; i < line.length; i++) {
+        const [la, lo] = line[i - 1], [lb, lob] = line[i];
+        const n = Math.max(1, Math.round(Math.hypot((lb - la) * 110574, (lob - lo) * 111289) / 20));
+        for (let k = (i === 1 ? 0 : 1); k <= n; k++) {
+          const lat = la + (lb - la) * k / n, lng = lo + (lob - lo) * k / n;
+          const fx = (lng + 180) / 360 * 2 ** z, s = Math.sin(lat * Math.PI / 180);
+          const fy = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 2 ** z;
+          const t = await tile(Math.floor(fx), Math.floor(fy));
+          if (!t) { prof.push(null); continue; }
+          const px = Math.min(255, Math.floor((fx % 1) * 256)), py = Math.min(255, Math.floor((fy % 1) * 256));
+          const o = (py * t.width + px) * t.bpp;
+          prof.push(Math.round((t.pixels[o] * 256 + t.pixels[o + 1] + t.pixels[o + 2] / 256 - 32768) * 10) / 10);
+        }
+      }
+      out.push(prof);
+    }
+    return res.status(200).json({ z, out });
+  }
   if (req.query.osm) {
     const json = await overpass(OSM_QUERY);
     if (!json) return res.status(502).json({ error: 'Overpass failed' });
