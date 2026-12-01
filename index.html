@@ -22,9 +22,7 @@
   <meta name="apple-mobile-web-app-title" content="RiderKaki" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.css" integrity="sha384-S+OnE5M4U3Qc2nR0RgljGrVs06xqfRg8L7uFk/pOF5+sRuSDG4oKkqKZmFrx7w09" crossorigin="anonymous" />
-  <!-- The map library must be exactly the copy checked when this version was made (browsers refuse a changed file) -->
-  <script type="importmap">{ "integrity": { "https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.mjs": "sha384-uLwQnFL74rrONqIWx/ubL4wcAtA2h08tbMDZd9U4KbQ7GhaA7S1XKepHU89UkU7C" } }</script>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/maplibre-gl@6.16.0/dist/maplibre-gl.css'" />
   <!-- Vercel Web Analytics: anonymous visitor counts, no cookies (switch on under Analytics in Vercel) -->
   <script defer src="/_vercel/insights/script.js"></script>
   <!-- Apple-style type: SF Pro on Apple devices; Inter (a free, very similar font) elsewhere -->
@@ -717,6 +715,9 @@
     .splash.calm .sp-r, .splash.calm .sp-road { stroke-dashoffset: 0; }
     .splash.calm .sp-line, .splash.calm .splash-name { opacity: 1; transform: none; }
     .splash.calm .sp-dot { transform: none; }
+      .load-fail { position: fixed; left: 16px; right: 16px; top: 40%; z-index: 50; background: #fff;
+      color: #1c1c1e; border-radius: 20px; padding: 18px; text-align: center; box-shadow: 0 6px 24px rgba(0,0,0,.18); font-size: 16px; }
+    .load-fail button { margin-top: 10px; border: 0; border-radius: 999px; padding: 12px 28px; background: #1a73e8; color: #fff; font-size: 16px; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -739,6 +740,41 @@
       var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (calm) el.classList.add('calm');
       setTimeout(function () { el.classList.add('hide'); setTimeout(function () { el.remove(); }, 600); }, calm ? 500 : 1900);
+    })();
+
+    // Safety check: if the map hasn't started after 15 seconds, tell the server why (so it can be
+    // fixed), clear the phone's saved copy of the app and reload once. If it still fails, show a button.
+    (function () {
+      var errs = window.__rkErrors = window.__rkErrors || [];
+      window.addEventListener('error', function (e) {
+        var t = e.target, src = t && t !== window && (t.src || t.href);
+        errs.push(src ? 'could not load ' + src : (e.message || 'error') + (e.filename ? ' at ' + e.filename.split('/').pop() + ':' + e.lineno : ''));
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) {
+        errs.push('failed: ' + (e.reason && (e.reason.message || e.reason)));
+      });
+      function clearAndReload() {
+        var jobs = [];
+        try { if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
+        try { if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+        Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+      }
+      setTimeout(function () {
+        if (window.__rkReady) return;
+        var retried = false;
+        try { retried = sessionStorage.getItem('rkRetried') === '1'; sessionStorage.setItem('rkRetried', '1'); } catch (e) {}
+        try {
+          fetch('/api/community', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'clienterror', retried: retried, online: navigator.onLine,
+              detail: errs.slice(0, 6).join(' | ').slice(0, 600) || 'map did not start, no error caught' }) });
+        } catch (e) {}
+        if (!retried) return clearAndReload();
+        var box = document.createElement('div');
+        box.className = 'load-fail';
+        box.innerHTML = '<p>The map didn\'t load. Check your internet connection, then try again.</p><button type="button">Reload</button>';
+        box.querySelector('button').onclick = clearAndReload;
+        document.body.appendChild(box);
+      }, 15000);
     })();
   </script>
   <div id="map"></div>
@@ -768,7 +804,14 @@
   </div>
 
   <script type="module">
-    import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.mjs';
+    // The map library: from unpkg, or the same version from jsDelivr if unpkg can't be reached
+    let maplibregl;
+    try {
+      maplibregl = await import('https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.mjs');
+    } catch (e) {
+      (window.__rkErrors = window.__rkErrors || []).push('unpkg: ' + (e && e.message || e));
+      maplibregl = await import('https://cdn.jsdelivr.net/npm/maplibre-gl@6.16.0/dist/maplibre-gl.mjs');
+    }
 
     const START_COLOUR = '#34c759';
     const END_COLOUR = '#ff3b30';
@@ -920,6 +963,7 @@
       attributionControl: false
     });
     map.setStyle(MAP_STYLE, styleOptions(theme));
+    window.__rkReady = true;                             // the safety check in the page head stands down
     map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: false }), 'bottom-right'); // compass: tap to face north
 
     // Map credits (required by the OpenStreetMap licence): shown at first, then folded into
@@ -4697,7 +4741,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.11.29k';
+    const APP_VERSION = '2026.12.01a';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;

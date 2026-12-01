@@ -4,7 +4,7 @@
 // - App files (icons, map library): use the saved copy, refresh it in the background.
 // - Search and routes (/api/...) and map tiles: never saved, always live.
 
-const CACHE = 'riderkaki-v27';
+const CACHE = 'riderkaki-v28';
 const APP_FILES = [
   '/',
   '/manifest.webmanifest',
@@ -56,7 +56,7 @@ self.addEventListener('fetch', (event) => {
 
   // Our own files and the map library: saved copy first, refreshed in the background
   const isOwnFile = url.origin === self.location.origin;
-  const isMapLibrary = url.hostname === 'unpkg.com';
+  const isMapLibrary = url.hostname === 'unpkg.com' || url.hostname === 'cdn.jsdelivr.net';
   if (isOwnFile || isMapLibrary) {
     event.respondWith(
       caches.open(CACHE).then(async (cache) => {

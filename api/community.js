@@ -189,6 +189,15 @@ async function save(req, res) {
   if (!b) return res.status(400).json({ error: 'Unknown request' });
   if (b.website) return res.status(200).json({ ok: true }); // a hidden field only robots fill in
 
+  // A phone telling us the map didn't start: written to the server log only (nothing saved)
+  if (b.type === 'clienterror') {
+    if (quickLimit(req, 'clienterror', 5, 3600000)) {
+      console.error('map did not start:', clean(b.detail, 600), '| retried:', b.retried === true,
+        '| online:', b.online !== false, '|', clean(String((req.headers && req.headers['user-agent']) || ''), 160));
+    }
+    return res.status(200).json({ ok: true });
+  }
+
   // Limits per visitor, so nobody can flood the map or the feedback inbox
   const who = visitorCode(req);
   // A tip is checked before it counts towards the limits, so a rejected one costs nothing
