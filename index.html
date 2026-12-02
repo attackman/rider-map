@@ -9,7 +9,9 @@
   <!-- How the link looks when shared on WhatsApp, Telegram or Instagram -->
   <meta property="og:title" content="RiderKaki: the free map for SG delivery riders" />
   <meta property="og:description" content="Voice directions, rain alerts, live parking lots and one-tap ETA to customers. No download needed." />
-  <meta property="og:image" content="https://riderkaki.sg/icon-512.png" />
+  <meta property="og:image" content="https://riderkaki.sg/share.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
   <meta property="og:url" content="https://riderkaki.sg/" />
   <meta property="og:type" content="website" />
 
@@ -402,6 +404,10 @@
     .btn-go       { background: var(--green);    color: #ffffff; }
     .btn-end-ride { background: var(--red);      color: #ffffff; }
     .card .row .btn-star  { flex: 0 0 56px; background: var(--chip); color: var(--orange); font-size: 24px; }
+    .card .row .btn-share { flex: 0 0 56px; background: var(--chip); color: var(--accent, #1a73e8); display: flex; align-items: center; justify-content: center; }
+    .btn-share svg { width: 24px; height: 24px; }
+    .share-route { display: inline-flex; align-items: center; gap: 6px; }
+    .share-route svg { width: 18px; height: 18px; }
     .card .place-head { padding-right: 44px; }
     .card-close {
       position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border: 0; border-radius: 50%;
@@ -442,6 +448,13 @@
     .next-search svg { width: 22px; height: 22px; display: block; margin: auto; }
     .card.ride { padding: 12px; border-radius: 22px; }
     .ride-bar { display: flex; align-items: center; gap: 8px; }
+    .lang-seg { margin-bottom: 6px; }
+    .welcome .lang-seg { margin: 0 0 12px; }
+    .ride-info .sub { white-space: normal; }
+    .ride-notice { display: flex; align-items: center; gap: 8px; background: var(--tint-blue, #e8f1ff); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+    .ride-notice .rn-text { flex: 1; font-size: 15px; line-height: 1.3; }
+    .ride-notice .rn-go { flex: 0 0 auto; border: 0; border-radius: 999px; padding: 9px 14px; background: var(--accent); color: #fff; font-weight: 600; font-size: 15px; }
+    .ride-notice .rn-x { flex: 0 0 auto; border: 0; background: none; font-size: 22px; color: var(--sub, #8e8e93); padding: 4px 6px; }
     .ride-info { flex: 1; min-width: 0; padding-left: 4px; }
     .ride-left { font-size: 24px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; white-space: nowrap;
       overflow: hidden; text-overflow: ellipsis; }
@@ -569,9 +582,11 @@
     .welcome-ask { font-size: 17px; font-weight: 700; margin: 4px 2px 8px; }
     @media (max-height: 780px) {
       .welcome .welcome-row { padding: 6px 0; }
-      .welcome .welcome-row span:not(.welcome-icon) { font-size: 14px; line-height: 1.3; }
+      /* short phones: the feature titles only, so the buttons stay on screen with the language row */
+      .welcome .welcome-row span:not(.welcome-icon) { display: none; }
       .welcome h2 { margin-bottom: 4px; }
     }
+    .welcome .lang-seg button { padding-top: 6px; padding-bottom: 6px; font-size: 14px; }
     .ride-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 2px 0 12px; }
     .ride-pick button { min-height: 60px; border-radius: 14px; border: 2px solid transparent; background: var(--chip); color: var(--text);
       font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: flex; flex-direction: column; align-items: center;
@@ -811,6 +826,68 @@
     } catch (e) {
       (window.__rkErrors = window.__rkErrors || []).push('unpkg: ' + (e && e.message || e));
       maplibregl = await import('https://cdn.jsdelivr.net/npm/maplibre-gl@6.16.0/dist/maplibre-gl.mjs');
+    }
+
+    // A shared link (riderkaki.sg/p?ll=…&n=…, sent on to /?ll=…): the spot to open once the map is ready
+    const SHARED = (() => {
+      try {
+        const q = new URLSearchParams(location.search);
+        const m = /^(-?\d{1,2}\.\d{1,7}),(-?\d{1,3}\.\d{1,7})$/.exec(q.get('ll') || '');
+        if (!m) return null;
+        const lat = Number(m[1]), lng = Number(m[2]);
+        if (!(lat > 1.13 && lat < 1.48 && lng > 103.55 && lng < 104.15)) return null;
+        const name = String(q.get('n') || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 80);
+        return { lat, lng, name, mode: String(q.get('m') || '') };
+      } catch (e) { return null; }
+    })();
+
+    // ---------- language: English, 中文, Melayu or தமிழ் ----------
+    // Chosen in Map layers (or on the welcome screen); the first time, the phone's own language
+    const LANG_LIST = ['en', 'zh', 'ms', 'ta'];
+    const LANG_LABEL = { en: 'English', zh: '中文', ms: 'Melayu', ta: 'தமிழ்' };
+    function phoneLang() {
+      try {
+        for (const x of navigator.languages || [navigator.language || '']) {
+          const l = String(x).toLowerCase();
+          if (l.startsWith('zh')) return 'zh';
+          if (l.startsWith('ms')) return 'ms';
+          if (l.startsWith('ta')) return 'ta';
+          if (l.startsWith('en')) return 'en';
+        }
+      } catch (e) { /* unknown: English */ }
+      return 'en';
+    }
+    let LANG = 'en';
+    try { LANG = localStorage.getItem('lang') || phoneLang(); } catch (e) { LANG = phoneLang(); }
+    if (!LANG_LIST.includes(LANG)) LANG = 'en';
+    let tr = null;                                   // the translator, when not English
+    if (LANG !== 'en') {
+      try {
+        const L = await import('/lang.js?v=2026.12.02a');
+        tr = L.translator(LANG);
+        document.documentElement.lang = { zh: 'zh-Hans', ms: 'ms', ta: 'ta' }[LANG];
+        L.watch(document.body, tr);
+      } catch (e) {
+        (window.__rkErrors = window.__rkErrors || []).push('lang: ' + (e && e.message || e));
+        tr = null;                                   // English still works
+      }
+    }
+    function setLanguage(key) {
+      if (!LANG_LIST.includes(key) || key === LANG) return;
+      try { localStorage.setItem('lang', key); } catch (e) { /* this visit only */ }
+      track('lang_' + key);
+      location.reload();
+    }
+    function languagePicker() {
+      const seg = el('div', 'modes lang-seg notr');
+      for (const key of LANG_LIST) {
+        const b = el('button', key === LANG ? 'on' : '', LANG_LABEL[key]);
+        b.type = 'button';
+        b.lang = key;
+        b.addEventListener('click', () => setLanguage(key));
+        seg.append(b);
+      }
+      return seg;
     }
 
     const START_COLOUR = '#34c759';
@@ -1260,7 +1337,7 @@
 
     // Live data, fetched only when a layer or alert needs it, and refreshed when it gets old
     const feeds = {
-      weather:   { url: '/api/weather',             maxAge: 10 * 60 * 1000 },
+      weather:   { url: '/api/weather',             maxAge: 5 * 60 * 1000 },     // rain gauges update every 5 min
       incidents: { url: '/api/lta?kind=incidents',  maxAge: 3 * 60 * 1000 },
       carparks:  { url: '/api/lta?kind=carparks',   maxAge: 3 * 60 * 1000 },
       busstops:  { url: '/api/lta?kind=busstops',   maxAge: 24 * 60 * 60 * 1000 },  // bus stops hardly change
@@ -1828,6 +1905,8 @@
         ? 'Battery saver is on, so the map stays dark.'
         : 'Auto follows your phone’s light or dark setting.'));
 
+      panel.append(el('h3', null, 'Language'), languagePicker());
+
       panel.append(el('h3', null, 'More'));
       const more = el('div', 'group');
       for (const [label, action] of [['\ud83e\udd1d Invite a kaki', () => { closeSheet(); inviteKaki('menu'); }],
@@ -1978,6 +2057,99 @@
         }
       }
       renderAlerts(found.filter((a) => !dismissedAlerts.has(a.key)));
+      if (riding) checkRainNow(alertSettings.rain ? w : null);
+    }
+
+    // ---------- while riding: rain falling right now near you or ahead, and the nearest cover ----------
+    // NEA rain gauges (updated every 5 minutes) say where it is raining now. Cover: bus stops (LTA),
+    // and shelters, MRT/LRT stations and shopping centres from the map.
+    let rideNotice = null;              // { key, text, cover }
+    const dismissedNotices = new Set();
+    let resumeAfterCover = null;        // the destination to carry on to after waiting out the rain
+
+    function aheadPoints() {
+      const pts = [];
+      if (!progress || !routeGeo || !routeGeo.total) return pts;
+      const along = routeGeo.total - progress.remaining_m;
+      for (const d of [1000, 2000, 3000]) if (along + d < routeGeo.total) pts.push({ d, lng: pointAlong(along + d)[0], lat: pointAlong(along + d)[1] });
+      if (end) pts.push({ d: null, lng: end.lng, lat: end.lat });
+      return pts;
+    }
+
+    async function findCover(here) {
+      const spots = [];
+      const bs = await loadFeed('busstops');
+      for (const b of (bs && bs.busstops) || []) spots.push({ name: 'Bus stop ' + niceStreet(b.name), lat: b.lat, lng: b.lng, what: 'bus' });
+      try {
+        for (const f of map.querySourceFeatures('openmaptiles', { sourceLayer: 'poi' })) {
+          const p = f.properties || {}, g = f.geometry;
+          if (!g || g.type !== 'Point') continue;
+          const sub = String(p.subclass || ''), cls = String(p.class || '');
+          const what = sub === 'shelter' ? 'shelter' : (sub === 'mall' || sub === 'department_store') ? 'mall'
+            : (cls === 'railway' && /station|subway/.test(sub)) ? 'station' : null;
+          if (!what) continue;
+          const name = p['name:en'] || p.name || (what === 'shelter' ? 'Covered shelter' : what === 'mall' ? 'Shopping centre' : 'Station');
+          spots.push({ name, lat: g.coordinates[1], lng: g.coordinates[0], what });
+        }
+      } catch (e) { /* map tiles not ready: bus stops only */ }
+      const n = nearestTo(spots, here);
+      return n && n.dist < 1500 ? { ...n.item, dist: n.dist } : null;
+    }
+
+    async function checkRainNow(w) {
+      const was = rideNotice;
+      rideNotice = null;
+      if (riding && w && Array.isArray(w.raining) && w.raining.length) {
+        const here = whereAmI();
+        const near = nearestTo(w.raining, here);
+        let where = null, gauge = null;
+        if (near && near.dist < 2000) { where = 'near you'; gauge = near.item; }
+        else {
+          for (const pt of aheadPoints()) {
+            const n = nearestTo(w.raining, pt);
+            if (n && n.dist < 1500) { where = pt.d ? 'about ' + pt.d / 1000 + ' km ahead' : 'at your destination'; gauge = n.item; break; }
+          }
+        }
+        const key = gauge ? 'rainnow|' + gauge.name + '|' + Math.floor(Date.now() / 1800000) : null;
+        if (key && !dismissedNotices.has(key)) {
+          const cover = await findCover(here);
+          if (!riding) return;
+          rideNotice = { key, cover,
+            text: '🌧 Raining ' + where + (cover ? '. Cover: ' + cover.name + ', ' + formatDistance(cover.dist) : '') };
+          if (!spokenAlerts.has(key)) {
+            spokenAlerts.add(key);
+            speak('It is raining ' + where + '.' + (cover ? ' Nearest cover: ' + cover.name + ', ' + spokenDistance(cover.dist) + ' away.' : ''));
+            track('rain_now_alert');
+          }
+        }
+      }
+      if (riding && (was || rideNotice) && (!was || !rideNotice || was.text !== rideNotice.text)) showRideCard();
+    }
+
+    function rainNoticeBox() {
+      const n = rideNotice;
+      const box = el('div', 'ride-notice');
+      box.setAttribute('role', 'status');
+      box.append(el('div', 'rn-text', n.text));
+      if (n.cover) {
+        const go = el('button', 'rn-go', 'Take cover');
+        go.type = 'button';
+        go.addEventListener('click', () => {
+          resumeAfterCover = resumeAfterCover || end;
+          const c = n.cover;
+          dismissedNotices.add(n.key);
+          rideNotice = null;
+          track('take_cover');
+          setPoint('end', { name: c.name, address: 'Cover from the rain', lat: c.lat, lng: c.lng, noRecent: true });
+        });
+        box.append(go);
+      }
+      const x = el('button', 'rn-x', '×');
+      x.type = 'button';
+      x.setAttribute('aria-label', 'Dismiss');
+      x.addEventListener('click', () => { dismissedNotices.add(n.key); rideNotice = null; showRideCard(); });
+      box.append(x);
+      return box;
     }
 
     // Folded: one slim line ("🌧 Showers till 3 pm · 🥵 High heat"). Open: each alert in full.
@@ -2062,7 +2234,15 @@
       }
       refreshShownLayers(); checkAlerts(); loadCommunity();
     }, 1500);
-    setTimeout(showWelcome, 700);
+    if (SHARED) {
+      setTimeout(() => {
+        track('share_open');
+        if (SHARED.mode && MODES[SHARED.mode] && SHARED.mode !== mode) { mode = SHARED.mode; save('mode', mode); }
+        choose({ name: SHARED.name || 'Shared spot', address: 'Shared with you on RiderKaki', lat: SHARED.lat, lng: SHARED.lng });
+      }, 700);
+    } else {
+      setTimeout(showWelcome, 700);
+    }
 
     // Runs on first load and again after every light/dark switch
     map.on('style.load', () => {
@@ -2568,6 +2748,7 @@
         });
         row.append(star);
       }
+      if (r.name !== 'My location') row.append(shareButton(r));
       const close = el('button', 'card-close', '×');
       close.type = 'button';
       close.setAttribute('aria-label', 'Close');
@@ -3320,7 +3501,18 @@
       clear.addEventListener('click', clearRoute);
       row.append(clear);
 
-      showCard([modeSwitch(), trip, ...extra, el('div', 'wake'), row]);
+      const parts = [modeSwitch(), trip, ...extra, el('div', 'wake'), row];
+      if (lastRoute && end && end.name !== 'My location') {
+        const links = el('div', 'links');
+        const sr = el('button', 'link-btn share-route');
+        sr.type = 'button';
+        sr.innerHTML = SHARE_SVG; // fixed icon, no user text
+        sr.append(document.createTextNode('Share this route'));
+        sr.addEventListener('click', () => sharePlace(end, mode));
+        links.append(sr);
+        parts.push(links);
+      }
+      showCard(parts);
       card.onBack = clearRoute;
       updateWakeNote();
     }
@@ -4231,14 +4423,26 @@
       try {
         const synth = window.speechSynthesis;
         synth.cancel(); // say the newest instruction, never a backlog
-        // Expressway names are read letter by letter: "P I E"
-        const words = text.replace(new RegExp('\\b(' + EXPRESSWAYS.join('|') + ')\\b', 'g'), (x) => x.split('').join(' '));
-        const u = new SpeechSynthesisUtterance(words);
         const voices = synth.getVoices();
-        const v = voices.find((x) => /^en[-_]SG/i.test(x.lang)) || voices.find((x) => /^en[-_]GB/i.test(x.lang))
-          || voices.find((x) => /^en/i.test(x.lang));
-        if (v) u.voice = v;
-        u.lang = v ? v.lang : 'en-GB';
+        // The rider's language when the phone has a voice for it (or hasn't listed its voices yet)
+        let said = text, own = null;
+        if (tr) {
+          const t = tr.speech(text);
+          own = voices.find((x) => tr.voiceTest.test(x.lang)) || null;
+          if (t && (own || !voices.length)) said = t; else own = null;
+        }
+        // Expressway names are read letter by letter: "P I E"
+        const words = said.replace(new RegExp('\\b(' + EXPRESSWAYS.join('|') + ')\\b', 'g'), (x) => x.split('').join(' '));
+        const u = new SpeechSynthesisUtterance(words);
+        if (said !== text) {
+          if (own) u.voice = own;
+          u.lang = own ? own.lang : tr.voiceLang;
+        } else {
+          const v = voices.find((x) => /^en[-_]SG/i.test(x.lang)) || voices.find((x) => /^en[-_]GB/i.test(x.lang))
+            || voices.find((x) => /^en/i.test(x.lang));
+          if (v) u.voice = v;
+          u.lang = v ? v.lang : 'en-GB';
+        }
         synth.speak(u);
       } catch (e) { /* no voice on this phone: the on-screen banner still shows the turn */ }
     }
@@ -4635,6 +4839,16 @@
         row.append(walk, done);
         parts = [el('div', 'summary', 'Parked 🅿️'), el('div', 'sub', place + ' · ' + formatDistance(d) + ' to ' + dest.name), row];
         speak('You have reached the car park. ' + niceStreet(dest.name) + ' is ' + spokenDistance(d) + ' away.');
+      } else if (resumeAfterCover) {
+        // Sheltering from the rain: one tap to carry on to the real destination
+        const dest = resumeAfterCover;
+        const go = el('button', 'btn-go', '▶ Continue to ' + dest.name);
+        go.addEventListener('click', () => { resumeAfterCover = null; goTo(dest); });
+        const done = el('button', 'btn-clear', 'Done');
+        done.addEventListener('click', () => { resumeAfterCover = null; clearRoute(); });
+        row.append(go, done);
+        parts = [el('div', 'summary', 'Wait here till the rain eases'), el('div', 'sub', place), row];
+        speak('You have reached cover. Wait here till the rain eases.');
       } else {
         const done = el('button', 'btn-go', 'Done');
         done.addEventListener('click', clearRoute);
@@ -4689,6 +4903,7 @@
       if (picked) return;   // a place card is open (choosing a new destination): leave it there
 
       const parts = [...extra];
+      if (rideNotice) parts.push(rainNoticeBox());
       if (progress && progress.offRoute_m > 50) parts.push(el('div', 'sub off', 'You are off the route'));
 
       const info = el('div', 'ride-info');
@@ -4741,7 +4956,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.12.01a';
+    const APP_VERSION = '2026.12.02a';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;
@@ -4778,6 +4993,35 @@
       }
       window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
       return true;
+    }
+
+    // ---------- share a place or a route: a link that opens RiderKaki at that spot ----------
+    const SHARE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+    function shareUrl(place, routeMode) {
+      const q = new URLSearchParams({ ll: place.lat.toFixed(5) + ',' + place.lng.toFixed(5) });
+      if (place.name && place.name !== 'My location') q.set('n', String(place.name).slice(0, 80));
+      if (routeMode && MODES[routeMode]) { q.set('m', routeMode); q.set('go', '1'); }
+      return location.origin + '/p?' + q.toString();
+    }
+    async function sharePlace(place, routeMode) {
+      if (!place || place.lat == null) return;
+      const url = shareUrl(place, routeMode);
+      const name = place.name && place.name !== 'My location' ? place.name : 'this spot';
+      const text = routeMode ? 'Route to ' + name + ' ' + MODES[routeMode].words + ' on RiderKaki' : name + ' on RiderKaki';
+      track(routeMode ? 'share_route' : 'share_place');
+      if (navigator.share) {
+        try { await navigator.share({ title: text, text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      try { await navigator.clipboard.writeText(text + ' ' + url); showToast('Link copied'); return; } catch (e) { /* no clipboard */ }
+      window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url), '_blank', 'noopener');
+    }
+    function shareButton(place, routeMode) {
+      const b = el('button', 'btn-share');
+      b.type = 'button';
+      b.setAttribute('aria-label', routeMode ? 'Share this route' : 'Share this place');
+      b.innerHTML = SHARE_SVG; // fixed icon, no user text
+      b.addEventListener('click', () => sharePlace(place, routeMode));
+      return b;
     }
 
     // ---------- "Invite a kaki": share the app with another rider ----------
@@ -5129,6 +5373,7 @@
       openPanel('welcome', (panel) => {
         const name = document.title;
         panel.classList.add('welcome');
+        panel.append(languagePicker());
         panel.append(el('h2', null, 'Welcome to ' + name));
         panel.append(el('p', 'sheet-note', 'A free map for every rider in Singapore: bicycles, e-bikes, motorcycles and cars.'));
         // What do you ride? Sets the route mode (changeable any time on the route card)

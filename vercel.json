@@ -66,5 +66,11 @@
     "api/lta.js": {
       "maxDuration": 30
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/p",
+      "destination": "/api/share"
+    }
+  ]
 }
