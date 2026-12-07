@@ -2,9 +2,12 @@
 // - The page itself: always try the network first, so new versions show up
 //   straight away; fall back to the saved copy when offline.
 // - App files (icons, map library): use the saved copy, refresh it in the background.
-// - Search and routes (/api/...) and map tiles: never saved, always live.
+// - Search and routes (/api/...): never saved, always live.
+// - Map tiles: live, unless the rider saved the Singapore map on this phone (Layers > Offline map).
+//   Saved tiles live in their own store, which is kept when the app is updated.
 
-const CACHE = 'riderkaki-v29';
+const CACHE = 'riderkaki-v30';
+const TILE_CACHE = 'riderkaki-tiles';
 const APP_FILES = [
   '/',
   '/manifest.webmanifest',
@@ -24,7 +27,7 @@ self.addEventListener('activate', (event) => {
   // Delete caches from older versions of this file
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== TILE_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -36,6 +39,21 @@ self.addEventListener('fetch', (event) => {
 
   // Live data: let the browser handle it normally
   if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) return;
+
+  // Map pictures, fonts and icons from OpenFreeMap: a saved copy first (no internet needed), else live.
+  // The map's style and tile list always go live first (so updates show), falling back to the saved copy offline.
+  if (url.hostname === 'tiles.openfreemap.org') {
+    const live = url.pathname.startsWith('/styles/') || url.pathname === '/planet';
+    event.respondWith((async () => {
+      const cache = await caches.open(TILE_CACHE);
+      if (live) {
+        try { return await fetch(req); } catch (e) { const saved = await cache.match(req); if (saved) return saved; throw e; }
+      }
+      const saved = await cache.match(req);
+      return saved || fetch(req);
+    })());
+    return;
+  }
 
   // The page: network first, saved copy when offline
   if (req.mode === 'navigate') {
@@ -71,5 +89,5 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
-  // Everything else (map tiles, fonts): normal browser behaviour
+  // Everything else: normal browser behaviour
 });

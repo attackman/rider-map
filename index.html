@@ -611,6 +611,13 @@
     .menu-row + .menu-row::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; border-top: 0.5px solid var(--line); }
     .menu-row:active { opacity: 1; background: var(--chip); }
     .sheet-note { margin: 0 4px 14px; font-size: 15px; color: var(--muted); line-height: 1.4; }
+    .offline-box { padding: 14px; }
+    .offline-box .sheet-note { margin: 0 0 12px; }
+    .offline-box .row { display: flex; gap: 8px; margin: 0; }
+    .offline-box .row button { flex: 1; border: 0; border-radius: 999px; min-height: 46px; padding: 0 12px; font-size: 16px; font-weight: 600; cursor: pointer; }
+    .offline-box .row button[hidden] { display: none; }
+    .offline-box .btn-clear { flex: 0 0 34%; }
+    .no-loc .row { display: flex; gap: 8px; margin-top: 10px; }
     .sheet-cancel {
       width: 100%; margin-top: 10px; min-height: 50px; border: 0; border-radius: 14px;
       background: transparent; color: var(--accent); font-size: 17px; font-weight: 500; cursor: pointer;
@@ -1863,6 +1870,160 @@
       return b;
     }
 
+    // ---------- offline map: Singapore saved on this phone ----------
+    // The phone downloads the map pictures (tiles) for the whole island once, into its own storage.
+    // The service worker (sw.js) then serves them with no internet. Searching, routes, bus times and
+    // alerts still need internet; the map and the blue dot work without it.
+    const OFFLINE_CACHE = 'riderkaki-tiles';
+    const OFFLINE_BOX = { w: 103.55, s: 1.12, e: 104.15, n: 1.50 };   // the same area the map is limited to
+    const OFFLINE_MAX_ZOOM = 14;                                       // the map tiles go to zoom 14; closer views stretch them
+    let offlineJob = null;                                             // { cancel, done, total, bytes } while saving
+
+    function tileX(lng, z) { return Math.floor((lng + 180) / 360 * Math.pow(2, z)); }
+    function tileY(lat, z) {
+      const r = lat * Math.PI / 180;
+      return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, z));
+    }
+    function offlineTiles(template) {
+      const out = [];
+      for (let z = 0; z <= OFFLINE_MAX_ZOOM; z++) {
+        const x0 = tileX(OFFLINE_BOX.w, z), x1 = tileX(OFFLINE_BOX.e, z);
+        const y0 = tileY(OFFLINE_BOX.n, z), y1 = tileY(OFFLINE_BOX.s, z);
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+          out.push(template.replace('{z}', z).replace('{x}', x).replace('{y}', y));
+        }
+      }
+      return out;
+    }
+    function offlineSaved() {
+      const v = loadJson('offlineMap', null);
+      return v && typeof v.tiles === 'number' ? v : null;
+    }
+    function mb(n) { return (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB'; }
+
+    // The extra files the map needs besides tiles: the style, the tile list, the fonts and the icon sheet
+    async function offlineExtras(style) {
+      const urls = [MAP_STYLE];
+      const src = Object.values(style.sources || {}).find((x) => x.type === 'vector');
+      if (!src) throw new Error('no map source');
+      let template = Array.isArray(src.tiles) && src.tiles[0];
+      if (src.url) {
+        urls.push(src.url);
+        const r = await fetch(src.url);
+        if (!r.ok) throw new Error('tile list ' + r.status);
+        const tj = await r.json();
+        template = tj.tiles && tj.tiles[0];
+      }
+      if (!template) throw new Error('no tile address');
+      if (style.sprite) {
+        const sp = typeof style.sprite === 'string' ? style.sprite : null;
+        if (sp) for (const f of ['.json', '.png', '@2x.json', '@2x.png']) urls.push(sp + f);
+      }
+      if (style.glyphs) {
+        const stacks = new Set();
+        for (const l of style.layers || []) {
+          const f = l.layout && l.layout['text-font'];
+          if (Array.isArray(f) && f.every((x) => typeof x === 'string')) stacks.add(f.join(','));
+        }
+        for (const st of stacks) urls.push(style.glyphs.replace('{fontstack}', st).replace('{range}', '0-255'));
+      }
+      return { template, urls };
+    }
+
+    async function saveOfflineMap(onProgress) {
+      if (!('caches' in window) || !('serviceWorker' in navigator)) throw new Error('This browser cannot save the map for offline use.');
+      if (offlineJob) return;
+      const style = map.getStyle();
+      const { template, urls } = await offlineExtras(style);
+      const tiles = offlineTiles(template);
+      const cache = await caches.open(OFFLINE_CACHE);
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* optional */ }
+      const job = offlineJob = { cancel: false, done: 0, total: urls.length + tiles.length, bytes: 0, missed: 0 };
+      const queue = urls.map((u) => ({ u, tile: false })).concat(tiles.map((u) => ({ u, tile: true })));
+      let next = 0;
+      async function worker() {
+        while (!job.cancel) {
+          const i = next++;
+          if (i >= queue.length) return;
+          const { u, tile } = queue[i];
+          let ok = false;
+          for (let attempt = 0; attempt < 3 && !ok && !job.cancel; attempt++) {
+            try {
+              const r = await fetch(u);
+              if (r.ok) {
+                const len = Number(r.headers.get('content-length')) || 0;
+                await cache.put(u, r.clone());
+                job.bytes += len || (await r.blob()).size;
+                ok = true;
+              } else if (tile && (r.status === 404 || r.status === 204)) { ok = true; }   // an empty piece of sea: nothing to save
+            } catch (e) { await new Promise((res) => setTimeout(res, 400 * (attempt + 1))); }
+          }
+          if (!ok && !job.cancel) job.missed++;
+          job.done++;
+          if (onProgress && (job.done % 8 === 0 || job.done === job.total)) onProgress(job);
+        }
+      }
+      try {
+        await Promise.all(Array.from({ length: 6 }, worker));
+      } finally {
+        offlineJob = null;
+      }
+      if (job.cancel) { await caches.delete(OFFLINE_CACHE); save('offlineMap', ''); throw Object.assign(new Error('cancelled'), { cancelled: true }); }
+      if (job.missed > job.total * 0.03) throw new Error('Some of the map did not download. Check your connection and try again.');
+      save('offlineMap', JSON.stringify({ tiles: tiles.length, bytes: job.bytes, at: Date.now() }));
+      return job;
+    }
+
+    async function removeOfflineMap() {
+      try { await caches.delete(OFFLINE_CACHE); } catch (e) { /* nothing saved */ }
+      save('offlineMap', '');
+    }
+
+    function offlineRow() {
+      const box = el('div', 'group group-alerts offline-box');
+      const status = el('div', 'sheet-note');
+      const row = el('div', 'row');
+      const go = el('button', 'btn-me', '');
+      const stop = el('button', 'btn-clear', '');
+      go.type = 'button'; stop.type = 'button';
+      row.append(go, stop);
+      const paint = () => {
+        const done = offlineSaved();
+        if (offlineJob) {
+          status.textContent = 'Saving… ' + Math.round(offlineJob.done / offlineJob.total * 100) + '% (' + mb(offlineJob.bytes) + ')';
+          go.hidden = true; stop.hidden = false; stop.textContent = 'Cancel';
+        } else if (done) {
+          status.textContent = 'Saved on this phone: ' + mb(done.bytes) + '. The map and your blue dot work with no internet. Search, routes and live info still need internet.';
+          go.hidden = false; go.textContent = 'Update'; stop.hidden = false; stop.textContent = 'Remove';
+        } else {
+          status.textContent = 'Save the whole Singapore map on this phone so it still shows with no internet. It is a large download (tens of MB): use Wi-Fi. Search, routes and live info still need internet.';
+          go.hidden = false; go.textContent = '⬇️ Save Singapore map'; stop.hidden = true;
+        }
+      };
+      go.addEventListener('click', async () => {
+        if (offlineJob) return;
+        track('offline_save');
+        go.hidden = true; stop.hidden = false; stop.textContent = 'Cancel';
+        status.textContent = 'Starting…';
+        try {
+          await saveOfflineMap((j) => { status.textContent = 'Saving… ' + Math.round(j.done / j.total * 100) + '% (' + mb(j.bytes) + ')'; });
+          showToast('Singapore map saved on this phone');
+        } catch (e) {
+          if (!e.cancelled) showToast(e.message || 'Could not save the map');
+        }
+        paint();
+      });
+      stop.addEventListener('click', async () => {
+        if (offlineJob) { offlineJob.cancel = true; status.textContent = 'Cancelling…'; return; }
+        await removeOfflineMap();
+        showToast('Offline map removed');
+        paint();
+      });
+      paint();
+      box.append(status, row);
+      return box;
+    }
+
     function renderSheet() {
       const panel = el('div', 'sheet-panel');
       panel.setAttribute('role', 'dialog');
@@ -1891,6 +2052,8 @@
         toggleRow('Auto zoom', 'Zooms out when you go fast, in near turns and the end', rideSettings.autoZoom, null, () => setRideSetting('autoZoom')),
         toggleRow('Battery saver', 'Dark map, fewer updates between turns, no animations', rideSettings.batterySaver, null, () => setRideSetting('batterySaver')));
       panel.append(rideGroup);
+
+      panel.append(el('h3', null, 'Offline map'), offlineRow());
 
       // Light / dark, moved here from the search bar
       panel.append(el('h3', null, 'Display'));
@@ -2359,8 +2522,39 @@
     // ---------- keep the screen on while a route is showing ----------
     let wakeLock = null;
 
+    // Phones and browsers without the Wake Lock feature (older iPhones, some home-screen apps) get the
+    // classic trick instead: a tiny silent, black video playing in a loop keeps the screen awake.
+    const NOSLEEP_MP4 = 'data:video/mp4;base64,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';
+    let noSleepVideo = null;
+
+    function noSleepOn() {
+      try {
+        if (!noSleepVideo) {
+          noSleepVideo = document.createElement('video');
+          noSleepVideo.setAttribute('playsinline', '');
+          noSleepVideo.setAttribute('muted', '');
+          noSleepVideo.setAttribute('aria-hidden', 'true');
+          noSleepVideo.muted = true;
+          noSleepVideo.loop = true;
+          noSleepVideo.src = NOSLEEP_MP4;
+          Object.assign(noSleepVideo.style, { position: 'fixed', width: '1px', height: '1px', opacity: '0.01', pointerEvents: 'none', left: '0', top: '0' });
+          document.body.appendChild(noSleepVideo);
+        }
+        const p = noSleepVideo.play();
+        if (p && p.catch) p.catch(() => { /* needs a tap first: it starts again at the next tap */ });
+      } catch (e) { /* no video support: the screen just dims normally */ }
+    }
+    function noSleepOff() { try { if (noSleepVideo) noSleepVideo.pause(); } catch (e) { /* ignore */ } }
+    function screenIsKeptOn() { return !!wakeLock || !!(noSleepVideo && !noSleepVideo.paused); }
+
     async function keepScreenOn() {
-      if (!('wakeLock' in navigator) || wakeLock || document.visibilityState !== 'visible') {
+      if (wakeLock || document.visibilityState !== 'visible') {
+        updateWakeNote();
+        return;
+      }
+      if (!('wakeLock' in navigator)) {
+        noSleepOn();
+        setTimeout(updateWakeNote, 400);
         updateWakeNote();
         return;
       }
@@ -2368,19 +2562,27 @@
         wakeLock = await navigator.wakeLock.request('screen');
         wakeLock.addEventListener('release', () => { wakeLock = null; updateWakeNote(); });
       } catch (e) {
-        wakeLock = null; // e.g. battery saver on: the app still works, screen just dims normally
+        wakeLock = null;
+        // Battery saver (NotAllowedError) is respected: the screen dims normally. Other failures use the video.
+        if (!e || e.name !== 'NotAllowedError') { noSleepOn(); setTimeout(updateWakeNote, 400); }
       }
       updateWakeNote();
     }
 
     function letScreenSleep() {
       if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+      noSleepOff();
     }
 
     function updateWakeNote() {
       const note = card.querySelector('.wake');
-      if (note) note.textContent = (lastRoute && wakeLock) ? 'Screen stays on while this route is showing' : '';
+      if (note) note.textContent = (lastRoute && screenIsKeptOn()) ? 'Screen stays on while this route is showing' : '';
     }
+
+    // The silent video can only start from a tap; the first tap on the screen starts it if it was refused
+    document.addEventListener('pointerdown', () => {
+      if (lastRoute && !wakeLock && noSleepVideo && noSleepVideo.paused && document.visibilityState === 'visible') noSleepOn();
+    }, { passive: true });
 
     // The phone drops the lock when you leave the app; take it back when you return
     document.addEventListener('visibilitychange', () => {
@@ -3145,9 +3347,48 @@
     }
 
     // ---------- my location ----------
+    // Location is optional. When it is off or blocked, say so kindly and offer two ways to carry on:
+    // pin the starting point on the map, or search for it.
+    function noLocationHelp(reason) {
+      const box = el('div', 'no-loc');
+      box.append(el('div', 'sub', reason), el('div', 'sub', 'You can still use RiderKaki: choose where you are starting from instead.'));
+      const row = el('div', 'row');
+      const pin = el('button', 'btn-me', '📍 Pick my start on the map');
+      pin.type = 'button';
+      pin.addEventListener('click', pickStartOnMap);
+      const find = el('button', 'btn-clear', 'Search for it');
+      find.type = 'button';
+      find.addEventListener('click', () => { showToast('Search a place, then tap “Start from here instead”'); input.focus(); });
+      row.append(pin, find);
+      box.append(row);
+      return box;
+    }
+
+    // "Pick my start on the map": move the map so the pin sits on the spot, then tap Use this spot
+    function pickStartOnMap() {
+      closeSheet();
+      list.innerHTML = '';
+      list.dataset.quick = '';
+      input.blur();
+      picker.hidden = false;
+      const use = el('button', 'btn-end', 'Use this spot');
+      const cancel = el('button', 'btn-clear', 'Cancel');
+      use.addEventListener('click', () => {
+        const c = map.getCenter();
+        picker.hidden = true;
+        setPoint('start', { name: 'Pinned start', address: '', lat: c.lat, lng: c.lng });
+      });
+      cancel.addEventListener('click', () => { picker.hidden = true; if (start || end) showTrip(); else hideCard(); });
+      const row = el('div', 'row');
+      row.append(cancel, use);
+      showCard([el('div', 'place', 'Where are you starting from?'),
+                el('div', 'sub', 'Move the map so the pin sits on your starting spot, then tap Use this spot.'), row]);
+      card.onBack = () => { picker.hidden = true; if (start || end) showTrip(); else hideCard(); };
+    }
+
     function useMyLocation() {
       if (!('geolocation' in navigator)) {
-        showTrip([el('div', 'error', 'This browser cannot share your location.')]);
+        showTrip([noLocationHelp('This browser cannot share your location.')]);
         return;
       }
       // The blue dot already knows where you are: use it straight away
@@ -3161,7 +3402,7 @@
           const lat = pos.coords.latitude;
           const lng = pos.coords.longitude;
           if (!inSingapore(lat, lng)) {
-            showTrip([el('div', 'error', 'Your location seems to be outside Singapore.')]);
+            showTrip([noLocationHelp('Your location seems to be outside Singapore.')]);
             return;
           }
           gotLocation(pos);
@@ -3169,9 +3410,9 @@
         },
         (err) => {
           const msg = err.code === 1
-            ? 'Location is blocked. Allow location for this site in your browser settings, then try again.'
-            : 'Could not get your location. Check that location is on, then try again.';
-          showTrip([el('div', 'error', msg)]);
+            ? 'Location is off for this site.'
+            : 'Could not get your location.';
+          showTrip([noLocationHelp(msg)]);
         },
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
       );
@@ -3342,7 +3583,7 @@
         map.flyTo({ center: [c.longitude, c.latitude], zoom: Math.max(map.getZoom(), 16) });
         setFollowMe(true);
       }, (err) => {
-        showToast(err.code === 1 ? 'Location is blocked. Allow it in your browser settings.' : 'Could not find your location');
+        showToast(err.code === 1 ? 'Location is off. You can still search, or pick your start on the map.' : 'Could not find your location');
       }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
     });
 
@@ -4586,7 +4827,7 @@
     function startRide() {
       if (!lastRoute || riding) return;
       if (!('geolocation' in navigator)) {
-        showTrip([el('div', 'error', 'This browser cannot share your location.')]);
+        showTrip([el('div', 'error', 'This browser cannot share your location, so turn-by-turn can’t follow you.')]);
         return;
       }
       riding = true;
@@ -4814,7 +5055,7 @@
       if (!riding) return;
       if (err.code === 1) {
         stopRide();
-        showTrip([el('div', 'error', 'Location is blocked. Allow location for this site in your browser settings, then tap Start ride again.')]);
+        showTrip([el('div', 'error', 'Location is off, so turn-by-turn can’t follow you. To ride with guidance, allow location for this site in your browser settings, then tap Start ride again.')]);
         return;
       }
       showRideCard([el('div', 'sub', 'GPS signal is weak. Still trying…')]);
@@ -4956,7 +5197,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.12.02a';
+    const APP_VERSION = '2026.12.08a';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;
