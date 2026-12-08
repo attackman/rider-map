@@ -2025,6 +2025,9 @@
     }
 
     function renderSheet() {
+      // Switching a layer rebuilds this list: keep the rider's place in it instead of jumping to the top
+      const before = sheet.querySelector('.sheet-panel');
+      const keepScroll = before ? before.scrollTop : 0;
       const panel = el('div', 'sheet-panel');
       panel.setAttribute('role', 'dialog');
       panel.setAttribute('aria-label', 'Map layers and alerts');
@@ -2092,6 +2095,7 @@
       panel.append(done);
       sheet.innerHTML = '';
       sheet.append(panel);
+      panel.scrollTop = keepScroll;
     }
 
     // One sheet at a time: 'layers', 'about', 'feedback', 'add' or 'welcome'
