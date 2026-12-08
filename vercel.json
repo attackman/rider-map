@@ -71,6 +71,18 @@
     {
       "source": "/p",
       "destination": "/api/share"
+    },
+    {
+      "source": "/about",
+      "destination": "/about.html"
+    },
+    {
+      "source": "/delivery-riders",
+      "destination": "/delivery-riders.html"
+    },
+    {
+      "source": "/park-connectors",
+      "destination": "/park-connectors.html"
     }
   ]
 }

@@ -176,6 +176,7 @@ const DICT = {
   'Search for it': ['搜索地点', 'Cari tempat', 'தேடு'],
   'Where are you starting from?': ['你从哪里出发？', 'Anda bermula dari mana?', 'எங்கிருந்து தொடங்குகிறீர்கள்?'],
   'Move the map so the pin sits on your starting spot, then tap Use this spot.': ['移动地图，让图钉对准你的出发点，然后点“使用此位置”。', 'Gerakkan peta supaya pin berada di tempat mula anda, kemudian ketik Guna tempat ini.', 'குறி உங்கள் தொடக்க இடத்தில் இருக்குமாறு வரைபடத்தை நகர்த்தி, இந்த இடத்தைப் பயன்படுத்து என்பதைத் தட்டவும்.'],
+  'About RiderKaki': ['关于 RiderKaki', 'Tentang RiderKaki', 'RiderKaki பற்றி'],
   'Offline map': ['离线地图', 'Peta luar talian', 'ஆஃப்லைன் வரைபடம்'],
   '⬇️ Save Singapore map': ['⬇️ 保存新加坡地图', '⬇️ Simpan peta Singapura', '⬇️ சிங்கப்பூர் வரைபடத்தைச் சேமி'],
   'Update': ['更新', 'Kemas kini', 'புதுப்பி'],

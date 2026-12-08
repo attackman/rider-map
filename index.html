@@ -13,6 +13,8 @@
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:url" content="https://riderkaki.sg/" />
+  <link rel="canonical" href="https://riderkaki.sg/" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"RiderKaki","url":"https://riderkaki.sg/","applicationCategory":"TravelApplication","operatingSystem":"Any (runs in the browser)","description":"Free map for Singapore delivery riders, cyclists and drivers: live parking lots, rain alerts, voice directions and one-tap messages to customers.","offers":{"@type":"Offer","price":"0","priceCurrency":"SGD"},"inLanguage":["en","zh","ms","ta"],"areaServed":"Singapore"}</script>
   <meta property="og:type" content="website" />
 
   <!-- Install as an app -->
@@ -612,6 +614,7 @@
     .menu-row:active { opacity: 1; background: var(--chip); }
     .sheet-note { margin: 0 4px 14px; font-size: 15px; color: var(--muted); line-height: 1.4; }
     .offline-box { padding: 14px; }
+    .about-link { display: block; text-align: center; margin: 18px 0 4px; font-size: 15px; color: var(--muted); }
     .offline-box .sheet-note { margin: 0 0 12px; }
     .offline-box .row { display: flex; gap: 8px; margin: 0; }
     .offline-box .row button { flex: 1; border: 0; border-radius: 999px; min-height: 46px; padding: 0 12px; font-size: 16px; font-weight: 600; cursor: pointer; }
@@ -2089,6 +2092,11 @@
       }
       panel.append(more);
 
+      const aboutLink = el('a', 'about-link', 'About RiderKaki');
+      aboutLink.href = '/about';
+      aboutLink.target = '_blank';
+      aboutLink.rel = 'noopener';
+      panel.append(aboutLink);
       const done = el('button', 'sheet-done', 'Done');
       done.type = 'button';
       done.addEventListener('click', closeSheet);
