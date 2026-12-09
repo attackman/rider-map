@@ -4930,7 +4930,11 @@
       lastKnown = { lat: lastFix.lat, lng: lastFix.lng, accuracy: lastFix.accuracy, heading, time: lastFix.time };
       markLocationOK();
 
-      placeMe(here);
+      // Show the dot on the route line when you're within 30 m of it (GPS drifts in built-up areas);
+      // further away, show where the GPS really says you are
+      const snap = routeGeo && routeGeo.pts.length > 1 ? snapToRoute(here[0], here[1]) : null;
+      const shown = snap && snap.offRoute_m <= 30 ? snap.ahead[0] : here;
+      placeMe(shown);
 
       // Battery saver: between turns, do the full update only every 4 seconds
       if (rideSettings.batterySaver && lastHeavy && Date.now() - lastHeavy < 4000) {
@@ -4958,7 +4962,7 @@
       announceTurns();
       bikeAids();
 
-      if (following) map.easeTo(followView(here, heading, speedKmh));
+      if (following) map.easeTo(followView(shown, heading, speedKmh));
       showRideCard();
       updateSpeedSign();
     }
@@ -5249,7 +5253,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.12.09b';
+    const APP_VERSION = '2026.12.09c';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;
