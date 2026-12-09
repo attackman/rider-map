@@ -1021,8 +1021,15 @@
     let themeSetting = load('theme', ['auto', 'light', 'dark'], 'auto');
 
     // Riding options (saved on this phone)
-    const rideSettings = Object.assign({ headingUp: false, autoZoom: true, batterySaver: false },
+    // "Map turns with me" is on by default, so the road ahead stays pointing up (turned on once for
+    // phones that saved the old default; anyone can switch it off in Layers and it stays off)
+    const rideSettings = Object.assign({ headingUp: true, autoZoom: true, batterySaver: false },
       (() => { try { return JSON.parse(localStorage.getItem('rideSettings')) || {}; } catch (e) { return {}; } })());
+    if (!rideSettings.headingUpV2) {
+      rideSettings.headingUp = true;
+      rideSettings.headingUpV2 = true;
+      try { localStorage.setItem('rideSettings', JSON.stringify(rideSettings)); } catch (e) {}
+    }
 
     // ---------- light / dark ----------
     const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -5242,7 +5249,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.12.09a';
+    const APP_VERSION = '2026.12.09b';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;

@@ -6,7 +6,7 @@
 // - Map tiles: live, unless the rider saved the Singapore map on this phone (Layers > Offline map).
 //   Saved tiles live in their own store, which is kept when the app is updated.
 
-const CACHE = 'riderkaki-v31';
+const CACHE = 'riderkaki-v32';
 const TILE_CACHE = 'riderkaki-tiles';
 const APP_FILES = [
   '/',
