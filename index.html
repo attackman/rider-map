@@ -4843,6 +4843,7 @@
         return;
       }
       riding = true;
+      viewHeading = null;
       following = true;
       offRouteCount = 0;
       lastRerouteAt = Date.now();
@@ -4995,6 +4996,38 @@
       liftControls();
     }
 
+    // Which way the map points with "Map turns with me". Raw GPS direction is noisy when slow, so:
+    // on the route, face along the road ahead; off it, use GPS direction only when moving at a
+    // decent pace; always ease toward the target rather than jumping, and hold when unsure.
+    let viewHeading = null;
+    function routeBearingAhead(ahead, lookM) {
+      if (!ahead || ahead.length < 2) return null;
+      const a = toXY(ahead[0]);
+      let walked = 0, prev = a;
+      for (let i = 1; i < ahead.length; i++) {
+        const q = toXY(ahead[i]);
+        walked += Math.hypot(q[0] - prev[0], q[1] - prev[1]);
+        prev = q;
+        if (walked >= lookM || i === ahead.length - 1) {
+          if (Math.hypot(q[0] - a[0], q[1] - a[1]) < 3) return null;
+          return (Math.atan2(q[0] - a[0], q[1] - a[1]) * 180 / Math.PI + 360) % 360;
+        }
+      }
+      return null;
+    }
+    function steadyHeading(gpsHeading, speedKmh) {
+      let target = null, gain = 0.25;
+      if (progress && progress.offRoute_m <= 30) { target = routeBearingAhead(progress.ahead, 30); gain = 0.35; }
+      if (target == null && gpsHeading != null && (speedKmh == null || speedKmh >= 5)) target = gpsHeading;
+      if (target == null) return viewHeading != null ? viewHeading : (gpsHeading != null ? gpsHeading : map.getBearing());
+      if (viewHeading == null) viewHeading = target;
+      else {
+        const d = ((target - viewHeading + 540) % 360) - 180;
+        viewHeading = (viewHeading + d * gain + 360) % 360;
+      }
+      return viewHeading;
+    }
+
     // Where the map should look while following the rider
     function followView(here, heading, speedKmh) {
       const n = nextTurn();
@@ -5002,7 +5035,7 @@
       return {
         center: here,
         zoom: rideSettings.autoZoom ? autoZoomLevel(speedKmh, n ? n.dist : Infinity, toEnd) : Math.max(map.getZoom(), 16),
-        bearing: rideSettings.headingUp ? (heading != null ? heading : map.getBearing()) : 0,
+        bearing: rideSettings.headingUp ? steadyHeading(heading, speedKmh) : 0,
         offset: [0, followOffsetY()],
         duration: rideSettings.batterySaver ? 0 : 800
       };
@@ -5209,7 +5242,7 @@
     }
 
     // ---------- anonymous usage counts (no user, device or location) ----------
-    const APP_VERSION = '2026.12.08a';
+    const APP_VERSION = '2026.12.09a';
     const lastTracked = {};
     function track(name) {
       if (!/^[a-z_:]{2,40}$/.test(name)) return;
